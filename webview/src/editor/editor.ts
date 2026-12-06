@@ -234,7 +234,8 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   /**
    * Backspace that deletes the last marker character of an empty line right under a list item
    * ("  -", "3") empties the line, indentation included: the caret is at its start again (text
-   * typed there leaves the list, see typeText).
+   * typed there leaves the list, see typeText). Behind the markers of outer items ("- -",
+   * "-   -", "1. -") it goes back one level: the line is the outer list's next item ("- ", "2. ").
    */
   function leaveList(inputType: string): boolean {
     if (inputType !== "deleteContentBackward") return false;
@@ -247,13 +248,22 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (lineStart === 0) return false;
     const above = currentSource.slice(currentSource.lastIndexOf("\n", lineStart - 2) + 1, lineStart - 1);
     if (
-      !/^[ \t]*(?:[-+*]|\d)$/.test(currentSource.slice(lineStart, caret)) ||
+      !/^[-+*\d]$/.test(currentSource.charAt(caret - 1)) ||
       currentSource.slice(caret, lineEnd).trim() ||
       !listItem.test(above)
     ) {
       return false;
     }
-    replaceText(lineStart, lineEnd, "");
+    const before = currentSource.slice(lineStart, caret - 1);
+    if (!before.trim()) {
+      replaceText(lineStart, lineEnd, "");
+      return true;
+    }
+    const outer = before.match(listItem);
+    if (!outer || outer[0] !== before || outer[7]) return false;
+    const [, indent, markers, bullet, number, delimiter] = outer;
+    // Enter copied the outer markers from the item above: a number is that item's, plus one.
+    replaceText(lineStart, lineEnd, `${indent}${markers}${bullet ?? `${Number(number) + 1}${delimiter}`} `);
     return true;
   }
 
@@ -701,8 +711,10 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     event.preventDefault();
     if (event.shiftKey) {
       const indentation = line.match(/^[ \t]*/)?.[0] ?? "";
-      const remove = indentation.startsWith("\t") ? 1 : indentation.startsWith("  ") ? 2 : 0;
-      if (remove) replaceText(lineStart, lineStart + remove, "", offset - remove);
+      // Without indentation an outer item's marker goes ("- - b", "-   - b": "- b").
+      const outerMarker = line.match(listItem)?.[2]?.match(/^(?:[-+*]|\d{1,9}[.)])[ \t]+/)?.[0] ?? "";
+      const remove = indentation.startsWith("\t") ? 1 : indentation.startsWith("  ") ? 2 : outerMarker.length;
+      if (remove) replaceText(lineStart, lineStart + remove, "", Math.max(lineStart, offset - remove));
     } else {
       replaceText(lineStart, lineStart, "  ", offset + 2);
     }
