@@ -3,6 +3,7 @@
 // everything embedded, by the export (host/exporter.ts).
 import { anchorOf, headingAnchors } from "./anchors";
 import { codeLanguage } from "./code";
+import { diagramsDrawn } from "./mermaid";
 
 /** Editor parts that are not part of the paper: hidden sources, pens, caret helpers, table tools. */
 const editorOnly = [
@@ -200,6 +201,7 @@ export type PageOptions = {
 
 /** `content` (an editor or a rendered copy) as a standalone HTML page. */
 export async function paperPage(content: HTMLElement, options: PageOptions = {}): Promise<string> {
+  await diagramsDrawn();
   const root = document.documentElement;
   const shadowStyles = new Set<string>();
   const clone = cloneForExport(content, shadowStyles);

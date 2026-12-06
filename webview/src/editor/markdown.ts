@@ -1,7 +1,7 @@
 // Markdown source -> VNode tree, parsed with tree-sitter (block and inline grammar, WebAssembly).
 // The tree keeps every character of the source in order: markers ("**", "# ", "](url)") become
 // spans that CSS hides, so the rendered text is the source itself. What can't be shown as text
-// (images, tables, raw HTML, math) gets a `preview` drawn over its source (preview.ts).
+// (images, tables, raw HTML, math, diagrams) gets a `preview` drawn over its source (preview.ts).
 import { Edit, Language, Parser, type Node, type Range, type Tree } from "web-tree-sitter";
 import runtimeUrl from "web-tree-sitter/web-tree-sitter.wasm?url";
 import { highlightCode } from "./highlight";
@@ -952,6 +952,19 @@ export async function createMarkdown() {
       }
       // The parser's own math ignores the "$" rules ("10$ und 20$"): plain text, math.ts finds it.
       if (node.type === "latex_block") return source.slice(node.startIndex, node.endIndex);
+      // "```mermaid": the diagram, drawn from the code without the line prefixes of lists and quotes.
+      if (node.type === "fenced_code_block") {
+        const info = node.namedChildren.find((child) => child.type === "info_string");
+        if (info?.text.trim().split(/\s+/)[0]?.toLowerCase() === "mermaid") {
+          const content = node.namedChildren.find((child) => child.type === "code_fence_content");
+          const code = content ? children(content, content.children) : [];
+          return {
+            type: node.type,
+            children: children(node, node.children),
+            preview: { kind: "mermaid", code: code.filter((part) => typeof part === "string").join("") },
+          };
+        }
+      }
       // Code of a fenced block: colored by its language ("```ts"), see highlight.ts.
       if (node.type === "code_fence_content") {
         const info = node.parent?.namedChildren.find((child) => child.type === "info_string");

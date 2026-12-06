@@ -1,0 +1,56 @@
+/*
+ * Mermaid diagrams (mermaid.ts). Loaded twice, like math.css: into the document (the first rule)
+ * and into each diagram preview's shadow root (the others).
+ */
+
+/* A diagram stands on the paper itself; the code box is only there while its code is edited.
+   The long selector wins over the code box of every profile. */
+:root .paper[data-theme] #editor [data-syntax="fenced_code_block"][data-preview="mermaid"]:not([data-active], [data-invalid]) {
+	border-color: transparent;
+	background: none;
+	box-shadow: none;
+}
+
+/* The whole diagram takes the click (preview.ts): it opens its source. */
+:host([data-preview="mermaid"]) .preview {
+	pointer-events: auto;
+}
+
+/* A line of its own, still shown under its source while edited (see math.css). */
+:host([data-preview="mermaid"]) .preview,
+:host([data-active][data-preview="mermaid"]) .preview {
+	display: inline-block;
+	width: 100%;
+	text-align: center;
+}
+
+/* Never wider than the paper. Upright also in quotes: crabmaid measured the text that way. */
+:host([data-preview="mermaid"]) svg {
+	max-width: 100%;
+	height: auto;
+	font-style: normal;
+	vertical-align: middle;
+}
+
+/* Not drawable: the code as written, in its code box, and why. While edited the source itself is
+   shown above. An empty line on top, like the hidden fence line of other code blocks. */
+.mermaid-code,
+.mermaid-error {
+	display: block;
+	text-align: left;
+	white-space: pre-wrap;
+}
+
+.mermaid-code {
+	padding-top: 1lh;
+	color: var(--foreground);
+}
+
+:host([data-active]) .mermaid-code {
+	display: none;
+}
+
+.mermaid-error {
+	padding-bottom: 0.6em;
+	color: var(--muted);
+}

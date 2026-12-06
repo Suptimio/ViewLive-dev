@@ -1,5 +1,5 @@
-// Rendered content shown in place of its source: images, raw HTML, math and tables (with their
-// editing bars). A preview lives in the shadow root of the span that holds the source. The source
+// Rendered content shown in place of its source: images, raw HTML, math, diagrams and tables (with
+// their editing bars). A preview lives in the shadow root of the span that holds the source. The source
 // stays in a hidden <slot> and shows while the caret is in it, so editing stays plain text editing.
 import syntaxStyle from "../paper/syntax.css?inline";
 import previewStyle from "./preview.css?inline";
@@ -8,6 +8,7 @@ import type { TableAlign, TableEdit } from "../actions/table";
 import { delays } from "../delays";
 import { icons } from "../icons";
 import { mathStyle, renderMath } from "./math";
+import { mermaidStyle, renderMermaid } from "./mermaid";
 import type { VNode } from "./vdom";
 
 /** What markdown.ts / math.ts attach to a VNode to be drawn instead of its text. */
@@ -15,6 +16,7 @@ export type Preview =
   | { kind: "image"; src: string; alt: string }
   | { kind: "html"; source: string }
   | { kind: "math"; tex: string; display: boolean }
+  | { kind: "mermaid"; code: string }
   | {
     kind: "table";
     rows: VNode[];
@@ -53,7 +55,9 @@ function editSource(host: HTMLElement) {
   const editor = host.closest('[contenteditable="true"]');
   if (!(editor instanceof HTMLElement)) return;
   editor.focus();
-  window.getSelection()?.setPosition(host.firstChild ?? host, 0);
+  // In a diagram the code, not the "```mermaid" line above it.
+  const code = host.querySelector('[data-syntax="code_fence_content"]');
+  window.getSelection()?.setPosition(code ?? host.firstChild ?? host, 0);
 }
 
 /**
@@ -126,7 +130,8 @@ export function patchPreview(
   }
   previews.set(host, key);
   const style = document.createElement("style");
-  style.textContent = syntaxStyle + previewStyle + (preview.kind === "math" ? mathStyle : "");
+  const ownStyle = preview.kind === "math" ? mathStyle : preview.kind === "mermaid" ? mermaidStyle : "";
+  style.textContent = syntaxStyle + previewStyle + ownStyle;
   const source = document.createElement("span");
   source.className = "source";
   source.append(document.createElement("slot"));
@@ -169,6 +174,8 @@ export function patchPreview(
   } else if (preview.kind === "math") {
     output.classList.toggle("math-display", preview.display);
     renderMath(output, preview.tex, preview.display);
+  } else if (preview.kind === "mermaid") {
+    renderMermaid(host, output, preview.code);
   } else if (preview.kind === "image") {
     // Relative to the document's folder; only web images and files the webview may load.
     const baseUri = document.documentElement.dataset.documentBase ?? document.baseURI;

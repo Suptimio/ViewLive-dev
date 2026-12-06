@@ -14,6 +14,7 @@ ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in 
 - Additional CSS files, reloaded while editing or saving CSS in VS Code
 - Images, animated GIFs, MP4 videos, tables, lists, and common Markdown syntax rendered in the document
 - Math formulas rendered with KaTeX
+- Mermaid diagrams rendered with crabmaid
 - Syntax colors in fenced code blocks
 
 Use **Insert table** to add an empty table at the current selection (or at the end of the document). Edit cells directly, then use the `+` and `-` controls at the table edges to add or remove columns and rows. The table stays rendered while editing; changes are saved as Markdown.
@@ -60,6 +61,23 @@ All supported commands are listed in the [KaTeX documentation](https://katex.org
 Prices stay plain text: in `10$ and 20$` or `$5 and $10` nothing is rendered, because a formula must not start with a space after the opening `$` and must not be followed by a digit after the closing `$`. Write `\$` for a literal dollar sign. Dollar signs inside `` `code` `` and inside table cells are never treated as math.
 
 If a formula cannot be rendered (for example `$\frac{a}$`), it stays exactly as written, with a dotted underline. Hover it to see the reason.
+
+## Diagrams
+
+A code block with the language `mermaid` is shown as a diagram, drawn by [crabmaid](https://codeberg.org/tsukinoko-kun/mermaid-rs). Click the diagram to edit its source; the diagram stays visible below it and follows every change.
+
+````markdown
+```mermaid
+flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Go]
+  B -->|No| A
+```
+````
+
+Supported: flowchart, sequence, class, state, entity relationship, Gantt, pie, quadrant, requirement, C4, radar, treemap, packet and tree view diagrams. Other Mermaid types (for example `gitGraph`, `mindmap` or `timeline`) only show a box saying "Unsupported diagram type". Links and click actions in diagrams are ignored.
+
+If the source has a syntax error, it stays a code block with the reason below it.
 
 ## Images, GIFs and videos
 

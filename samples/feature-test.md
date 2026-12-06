@@ -14,6 +14,7 @@ A single document that exercises every Markdown construct the preview should han
 - [Details / Summary](#details--summary)
 - [Links and Images](#links-and-images)
 - [Math](#math)
+- [Diagrams](#diagrams)
 - [Raw HTML](#raw-html)
 - [Edge Cases](#edge-cases)
 
@@ -401,6 +402,52 @@ f(x) = \lim_{h \to 0} \frac{f(x+h) - f(x)}{h}
 Plain Unicode math symbols: ∑ ∏ ∫ √ ∞ ≈ ≠ ≤ ≥ ± × ÷ ∈ ∉ ⊂ ⊆ ∪ ∩ ∀ ∃ ∂ ∇ π θ λ μ σ Ω
 
 Dollar signs that are not math: costs $5 and $10.
+
+## Diagrams
+
+```mermaid
+flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Go]
+  B -->|No| A
+```
+
+```mermaid
+sequenceDiagram
+  Alice->>Bob: Hello Bob
+  Bob-->>Alice: Hi Alice
+```
+
+Inside a list and a quote:
+
+- List item
+
+  ```mermaid
+  stateDiagram-v2
+    [*] --> Still
+    Still --> Moving
+    Moving --> [*]
+  ```
+
+> ```mermaid
+> pie title Pets
+>   "Dogs" : 60
+>   "Cats" : 40
+> ```
+
+Unsupported type (shows a placeholder):
+
+```mermaid
+gitGraph
+  commit
+```
+
+Syntax error (stays a code block, with the reason):
+
+```mermaid
+flowchart LR
+  A[Start --> B
+```
 
 ## Raw HTML
 

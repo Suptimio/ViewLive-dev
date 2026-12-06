@@ -59,6 +59,9 @@ importers:
       '@puppeteer/browsers':
         specifier: ^3.3.1
         version: 3.3.1
+      crabmaid:
+        specifier: 0.2.0
+        version: 0.2.0
       katex:
         specifier: ^0.19.1
         version: 0.19.1
@@ -794,6 +797,10 @@ packages:
 
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
+
+  crabmaid@0.2.0:
+    resolution: {integrity: sha512-VZY1l9pxLoMaR26oQlclyfHzsCbgVs1VvCj0hj9L47NvYdd/wY8Yq0HkQBNDPZpJVtlbTrE9HXQadhMRIXWeYA==}
+    engines: {node: '>=20'}
 
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
@@ -2705,6 +2712,8 @@ snapshots:
   convert-source-map@2.0.0: {}
 
   core-util-is@1.0.3: {}
+
+  crabmaid@0.2.0: {}
 
   crelt@1.0.7: {}
 
