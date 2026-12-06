@@ -1,4 +1,4 @@
-- [x] Summaries etc. fixing to be spread out before pdf print (export)
+- [ ] add readme paragraph about exporting
 
 - [ ] Paragraph fix ( foot notes and qol)
 

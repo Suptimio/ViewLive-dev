@@ -28,10 +28,11 @@ import "./ui/ui.css";
 renderIcons();
 const saved = readSavedPreferences();
 
-// Theme and style choices are always saved together.
+// Theme and style choices are always saved together; a theme switch goes to the other tabs at once
+// (this tab applies it a moment later, see toolbar.ts).
 const savePreferencesNow = () => savePreferences({ theme: getTheme(), ...styleMenu.preferences() });
 
-const toolbar = setupToolbar({ onThemeSelected: savePreferencesNow });
+const toolbar = setupToolbar({ onThemeSelected: (theme) => savePreferences({ theme, ...styleMenu.preferences() }, true) });
 const styleMenu = setupStyleMenu(saved, { onChange: savePreferencesNow, onOpen: toolbar.expand });
 
 onThemeChange(() => styleMenu.refreshPreview());

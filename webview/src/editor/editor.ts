@@ -11,8 +11,11 @@ import type { createMarkdown } from "./markdown";
 
 type Markdown = Awaited<ReturnType<typeof createMarkdown>>;
 
-/** Start of a list item: indentation, "-" / "+" / "*" or "1." / "1)", spacing, task box. */
-const listItem = /^([ \t]*)(?:([-+*])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/;
+/**
+ * Start of a list item: indentation, the markers of lists opened on the same line ("- - "), the
+ * last marker "-" / "+" / "*" or "1." / "1)", spacing, task box.
+ */
+const listItem = /^([ \t]*)((?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(?:([-+*])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/;
 
 /**
  * Turns `editor` into the Markdown editor and returns the API the tool actions use.
@@ -52,37 +55,13 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const lineStart = source.lastIndexOf("\n", position - 1) + 1;
     const lineEndIndex = source.indexOf("\n", position);
     const lineEnd = lineEndIndex === -1 ? source.length : lineEndIndex;
-    if (source.slice(lineStart, lineEnd).trim() !== "") return;
-
-    let thematicBreak: HTMLElement | null = null;
-    if (lineStart > 0 && lineEnd < source.length) {
-      const previousLineEnd = lineStart - 1;
-      const previousLineStart = source.lastIndexOf("\n", previousLineEnd - 1) + 1;
-      const previousLine = source.slice(previousLineStart, previousLineEnd);
-      if (/^[ \t]{0,3}(?:-[ \t]*){3,}$/.test(previousLine)) {
-        thematicBreak =
-          [...editor.querySelectorAll<HTMLElement>('[data-syntax="thematic_break"]')].find(
-            (element) => {
-              const range = document.createRange();
-              range.selectNodeContents(editor);
-              range.setEndBefore(element);
-              return range.toString().length === previousLineStart;
-            },
-          ) ?? null;
-      }
-    }
+    if (source.slice(lineStart, lineEnd) !== "") return;
 
     const placeholder = document.createElement("span");
     placeholder.dataset.caretPlaceholder = "";
     placeholder.dataset.caretOffset = String(position);
     placeholder.setAttribute("aria-hidden", "true");
     placeholder.textContent = "\u200b";
-
-    if (thematicBreak?.parentNode) {
-      placeholder.dataset.caretBlock = "";
-      thematicBreak.parentNode.insertBefore(placeholder, thematicBreak.nextSibling);
-      return;
-    }
 
     if (position === source.length) {
       editor.append(placeholder);
@@ -110,6 +89,13 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       }
       const before = remaining === node.length ? end.nextSibling : node.splitText(remaining);
       end.parentNode?.insertBefore(placeholder, before);
+      // A blank line the parser gives to a list item (the one after it) starts at the list's left
+      // edge, where text typed there goes (typeText), not at that item's indentation.
+      if (placeholder.parentElement?.dataset.syntax === "list_item") {
+        let list = placeholder.closest('[data-syntax="list"]');
+        for (let outer = list; outer; outer = outer.parentElement?.closest('[data-syntax="list"]') ?? null) list = outer;
+        if (list) placeholder.style.marginLeft = `${list.getBoundingClientRect().left - placeholder.getBoundingClientRect().left}px`;
+      }
       return;
     }
     editor.append(placeholder);
@@ -189,7 +175,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     replaceText(start, end, text);
   }
 
-  /** Enter: continues a list item with the next marker, leaves quotes and empty list items. */
+  /** Enter: continues a list item with the next marker, keeps the indentation, leaves quotes. */
   function insertParagraph(): void {
     const selection = readSelection(editor);
     if (!selection) {
@@ -210,67 +196,65 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       return;
     }
     const item = line.match(listItem);
-    // Not in a list item, or the caret is in front of its text: a plain new line.
-    if (!item || start < lineStart + item[0].length) {
-      insertText("\n");
+    // Behind a list marker, also in an empty item: the next item with the same indentation and
+    // markers, the next number, an open task box.
+    if (item && start >= lineStart + item[0].length) {
+      const [, indent, outer, bullet, number, delimiter, space, task] = item;
+      const marker = bullet ?? `${Number(number) + 1}${delimiter}`;
+      replaceText(start, end, `\n${indent}${outer}${marker}${space}${task ? "[ ] " : ""}`);
       return;
     }
-    // Enter in an empty item leaves the list: the marker goes.
-    if (start === end && !line.slice(item[0].length).trim()) {
-      autoItem = undefined;
-      const blank = blankLineAbove(lineStart);
-      replaceText(lineStart, lineEnd, blank, lineStart + blank.length);
-      return;
-    }
-    // The next item: same indentation and marker, the next number, an open task box.
-    const [, indent, bullet, number, delimiter, space, task] = item;
-    const marker = bullet ?? `${Number(number) + 1}${delimiter}`;
-    const prefix = `${indent}${marker}${space}${task ? "[ ] " : ""}`;
-    replaceText(start, end, `\n${prefix}`);
-    autoItem = { start: start + 1, prefix };
-  }
-
-  /** Item just made by Enter: removed again when the caret leaves it still empty. */
-  let autoItem: { start: number; prefix: string } | undefined;
-  /** Removes `autoItem` once the caret (at `caret`) has left it while it is still empty. */
-  function dropEmptyAutoItem(caret: number | undefined): void {
-    if (!autoItem) return;
-    const { start, prefix } = autoItem;
-    const lineEnd = currentSource.indexOf("\n", start);
-    const line = currentSource.slice(start, lineEnd === -1 ? currentSource.length : lineEnd);
-    // Still on that line, typing in it: keep watching.
-    if (caret !== undefined && caret >= start && caret <= start + line.length) return;
-    autoItem = undefined;
-    if (line !== prefix || currentSource[start - 1] !== "\n") return;
-    // Remove the line with its line break, the caret keeps its place in the text.
-    const removed = prefix.length + 1;
-    const next = currentSource.slice(0, start - 1) + currentSource.slice(start + prefix.length);
-    const moved = caret === undefined ? undefined : caret > start ? caret - removed : caret;
-    localChange(next, moved === undefined ? null : { anchor: moved, focus: moved });
-  }
-
-  /** Backspace right behind a list marker removes the whole marker: the line leaves the list. */
-  function deleteListMarker(inputType: string): boolean {
-    if (inputType !== "deleteContentBackward") return false;
-    const selection = readSelection(editor);
-    if (!selection || selection.anchor !== selection.focus) return false;
-    const lineStart = currentSource.lastIndexOf("\n", selection.focus - 1) + 1;
-    const item = currentSource.slice(lineStart, selection.focus).match(listItem);
-    if (!item || lineStart + item[0].length !== selection.focus) return false;
-    autoItem = undefined;
-    const blank = blankLineAbove(lineStart);
-    replaceText(lineStart, selection.focus, blank, lineStart + blank.length);
-    return true;
+    // Any other line keeps its indentation (code or text inside a list item stays in it); in
+    // front of the text: a plain new line.
+    const indent = line.match(/^[ \t]*/)?.[0] ?? "";
+    insertText(start >= lineStart + indent.length ? `\n${indent}` : "\n");
   }
 
   /**
-   * A line right under a list item or quote still belongs to it in Markdown ("lazy" line).
-   * "\n" when the line above isn't blank: that blank line really takes this line out.
+   * Typing: text typed into an empty line right under a list item starts a blank line first, as
+   * a line right under a list item still belongs to it in Markdown; spaces and a list marker
+   * ("  -", "1.") go on without one and make an item.
    */
-  function blankLineAbove(lineStart: number): string {
-    if (lineStart === 0) return "";
+  function typeText(text: string): void {
+    const selection = readSelection(editor);
+    if (selection && selection.anchor === selection.focus && /^[^\s\-+*\d]/.test(text)) {
+      const caret = selection.focus;
+      const lineStart = currentSource.lastIndexOf("\n", caret - 1) + 1;
+      const lineBreak = currentSource.indexOf("\n", caret);
+      const lineEnd = lineBreak === -1 ? currentSource.length : lineBreak;
+      const above = currentSource.slice(currentSource.lastIndexOf("\n", lineStart - 2) + 1, Math.max(lineStart - 1, 0));
+      if (lineStart > 0 && lineStart === lineEnd && listItem.test(above)) {
+        replaceText(caret, caret, `\n${text}`);
+        return;
+      }
+    }
+    insertText(text);
+  }
+
+  /**
+   * Backspace that deletes the last marker character of an empty line right under a list item
+   * ("  -", "3") empties the line, indentation included: the caret is at its start again (text
+   * typed there leaves the list, see typeText).
+   */
+  function leaveList(inputType: string): boolean {
+    if (inputType !== "deleteContentBackward") return false;
+    const selection = readSelection(editor);
+    if (!selection || selection.anchor !== selection.focus) return false;
+    const caret = selection.focus;
+    const lineStart = currentSource.lastIndexOf("\n", caret - 1) + 1;
+    const lineBreak = currentSource.indexOf("\n", caret);
+    const lineEnd = lineBreak === -1 ? currentSource.length : lineBreak;
+    if (lineStart === 0) return false;
     const above = currentSource.slice(currentSource.lastIndexOf("\n", lineStart - 2) + 1, lineStart - 1);
-    return above.trim() ? "\n" : "";
+    if (
+      !/^[ \t]*(?:[-+*]|\d)$/.test(currentSource.slice(lineStart, caret)) ||
+      currentSource.slice(caret, lineEnd).trim() ||
+      !listItem.test(above)
+    ) {
+      return false;
+    }
+    replaceText(lineStart, lineEnd, "");
+    return true;
   }
 
   /**
@@ -457,18 +441,29 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (event.isComposing) return;
     if (event.inputType === "insertText" || event.inputType === "insertReplacementText") {
       event.preventDefault();
-      insertText(event.data ?? "");
+      typeText(event.data ?? "");
     } else if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
       event.preventDefault();
       insertParagraph();
     } else if (event.inputType.startsWith("delete")) {
-      if (deleteListMarker(event.inputType) || deleteAdjacentImage(event.inputType)) {
+      if (leaveList(event.inputType) || deleteAdjacentImage(event.inputType)) {
         event.preventDefault();
         return;
       }
       const range = event.getTargetRanges()[0];
       if (range) {
         event.preventDefault();
+        // On an empty line the browser deletes the caret placeholder, which is no source: Backspace
+        // removes the line break in front of it instead.
+        const start = sourceOffset(editor, range.startContainer, range.startOffset);
+        if (
+          event.inputType === "deleteContentBackward" &&
+          start > 0 &&
+          start === sourceOffset(editor, range.endContainer, range.endOffset)
+        ) {
+          replaceText(start - 1, start, "");
+          return;
+        }
         window
           .getSelection()
           ?.setBaseAndExtent(
@@ -526,11 +521,6 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   /** The caret's line shows its Markdown markers: re-renders when the caret moved to another line. */
   function syncActiveLine(): void {
     if (tableCellEditing) return;
-    // Clicked or moved away from an item Enter just made, still empty: it goes again.
-    if (autoItem) {
-      const caret = document.activeElement === editor ? readSelection(editor)?.focus : undefined;
-      dropEmptyAutoItem(caret);
-    }
     const selection = readSelection(editor);
     const activeLine =
       document.activeElement === editor && selection
@@ -593,12 +583,72 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (!/^\[[ xX]\]$/.test(source.slice(start, start + 3))) return;
     localChange(source.slice(0, start) + (checked ? "[ ]" : "[x]") + source.slice(start + 3));
   });
+  /** Whether the caret position `range` is on the line at height `y`. */
+  function onLine(range: Range, y: number): boolean {
+    let box: DOMRect | undefined = range.getBoundingClientRect();
+    // No box of its own (in front of a line break, inside a hidden marker such as "- " or a code
+    // fence): the next character shown, at the latest the line break, stands for its line.
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    walker.currentNode = range.startContainer;
+    let node = range.startContainer instanceof Text ? range.startContainer : walker.nextNode();
+    let at = range.startContainer instanceof Text ? range.startOffset : 0;
+    let lineEnd = false;
+    while (!box?.height && node && !lineEnd) {
+      if (at < (node.textContent?.length ?? 0)) {
+        const char = document.createRange();
+        char.setStart(node, at);
+        char.setEnd(node, at + 1);
+        box = char.getClientRects()[0];
+        lineEnd = node.textContent?.[at] === "\n";
+        at++;
+      } else {
+        node = walker.nextNode();
+        at = 0;
+      }
+    }
+    return !box?.height || (y >= box.top && y <= box.bottom);
+  }
+
+  // In the margin above a block (a rule, a quote) Chromium puts a click on a line further up: the
+  // caret goes to the nearest line within 48px instead, right away (mousedown would first show the
+  // wrong line's source).
+  editor.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.shiftKey || !(event.target instanceof Element) || event.target.closest("[data-preview]")) return;
+    const { clientX: x, clientY: y } = event;
+    const hit = document.caretRangeFromPoint(x, y);
+    if (!hit || !editor.contains(hit.startContainer) || onLine(hit, y)) return;
+    let near: Range | null = null;
+    for (let distance = 2; distance <= 48 && !near; distance += 2) {
+      for (const lineY of [y - distance, y + distance]) {
+        const range = document.caretRangeFromPoint(x, lineY);
+        if (range && editor.contains(range.startContainer) && onLine(range, lineY)) {
+          near = range;
+          break;
+        }
+      }
+    }
+    if (!near) return;
+    event.preventDefault();
+    editor.focus({ preventScroll: true });
+    window.getSelection()?.setBaseAndExtent(near.startContainer, near.startOffset, near.startContainer, near.startOffset);
+    syncActiveLine();
+  });
+
+  // A press a preview took (an image opening its source, preview.ts): its click must not move the
+  // caret again, the source shown in place of the preview has moved what lies under the pointer.
+  let pressTaken = false;
+  editor.addEventListener("mousedown", (event) => {
+    pressTaken = event.defaultPrevented;
+  });
+
   // Chromium moves a click on an empty line between two blocks (after a code block or <details>)
   // to the start of the next block: the caret goes to the clicked empty line instead.
   editor.addEventListener("click", (event) => {
+    if (pressTaken) return;
     const selection = window.getSelection();
     const hit = document.caretRangeFromPoint(event.clientX, event.clientY);
-    if (event.detail !== 1 || !selection?.isCollapsed || !hit || !editor.contains(hit.startContainer)) return;
+    // A hit off the clicked line (Chromium in a margin) says nothing about an empty line there.
+    if (event.detail !== 1 || !selection?.isCollapsed || !hit || !editor.contains(hit.startContainer) || !onLine(hit, event.clientY)) return;
     const clicked = sourceOffset(editor, hit.startContainer, hit.startOffset);
     const lineStart = currentSource.lastIndexOf("\n", clicked - 1) + 1;
     const lineBreak = currentSource.indexOf("\n", clicked);

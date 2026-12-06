@@ -150,6 +150,9 @@ function hoistContinuations(nodes: VNode[]): void {
   // A line prefix: a ">" marker or indentation.
   const isPrefix = (node: VNode | undefined) =>
     typeof node === "object" && (node.type === "marker" || node.type === "indent");
+  // The line break before a prefix can be the end of an element ("a\n" in a paragraph).
+  const endsWithLineBreak = (node: VNode | undefined): boolean =>
+    typeof node === "string" ? node.endsWith("\n") : !!node && endsWithLineBreak(node.children.at(-1));
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
     if (typeof node === "string") continue;
@@ -165,7 +168,7 @@ function hoistContinuations(nodes: VNode[]): void {
     }
     const marker = siblings[at];
     const before = siblings[at - 1];
-    if (!isPrefix(marker) || typeof marker !== "object" || typeof before !== "string" || !before.endsWith("\n")) continue;
+    if (!isPrefix(marker) || typeof marker !== "object" || !endsWithLineBreak(before)) continue;
     siblings.splice(at, 1);
     if (siblings === nodes) index--;
     while (next.type === "list" && typeof next.children[0] === "object") next = next.children[0];
@@ -195,13 +198,17 @@ export async function createMarkdown() {
    * `activeOffset` is the caret: on its line, heading markers and unfinished list markers stay text.
    */
   return (nextSource: string, activeOffset?: number): VNode[] => {
+    // The block parser always gets a final line break: without one a half-typed marker at the end
+    // ("- ", "- - ") is no complete line, and the parse error can take the whole document. Nodes
+    // may end one past the source; every slice of it stops at its end.
+    const terminated = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
     if (blockTree && source !== nextSource) {
+      blockTree.edit(changedRange(terminated(source), terminated(nextSource)));
       const edit = changedRange(source, nextSource);
-      blockTree.edit(edit);
       for (const tree of inlineTrees) tree.edit(edit);
     }
     source = nextSource;
-    const nextBlockTree = blockParser.parse(source, blockTree);
+    const nextBlockTree = blockParser.parse(terminated(source), blockTree);
     if (!nextBlockTree) throw new Error("Tree-sitter could not parse the Markdown blocks.");
     blockTree?.delete();
     blockTree = nextBlockTree;
@@ -250,13 +257,11 @@ export async function createMarkdown() {
           );
         }
         const lastListItemChild = child.type === "list_item" ? child.namedChildren.at(-1) : undefined;
+        // A list item's last block (paragraph, heading, code, quote, ...) already ends with the
+        // item's line break.
         const lineEnding =
           lineEndingNodes.has(child.type) &&
-            !(
-              child.type === "list_item" &&
-              ["paragraph", "list"].includes(lastListItemChild?.type ?? "") &&
-              lastListItemChild?.endIndex === child.endIndex
-            )
+            !(child.type === "list_item" && lastListItemChild?.endIndex === child.endIndex)
             ? lineEndingLength(child.endIndex)
             : 0;
         if (child.type === "html_block" && blockContainers.has(node.type ?? "") && detailsOpenTag.test(source.slice(child.startIndex, child.endIndex))) {
@@ -285,16 +290,30 @@ export async function createMarkdown() {
           continue;
         }
         const rendered = render(child, node.type);
-        result.push(rendered);
+        // A fragment stands for several blocks (a line of text and the list item typed under it).
+        if (typeof rendered !== "string" && rendered.type === "fragment") result.push(...rendered.children);
+        else result.push(rendered);
         if (lineEnding && !(typeof rendered === "string" && rendered.endsWith("\n"))) {
-          result.push(source.slice(child.endIndex - lineEnding, child.endIndex));
+          const lineBreak = source.slice(child.endIndex - lineEnding, child.endIndex);
+          // A paragraph, heading or empty list item keeps its line break inside: between it and the
+          // next block (a list right under a line of text) it would be an empty line of its own.
+          if (typeof rendered !== "string") {
+            rendered.children.push(lineBreak);
+          } else {
+            result.push(lineBreak);
+          }
         }
         offset =
           typeof rendered !== "string" && rendered.type === "html_block" && rendered.preview
             ? coveredUntil
             : Math.max(child.endIndex, coveredUntil);
       }
-      if (offset < node.endIndex) result.push(source.slice(offset, node.endIndex));
+      if (offset < node.endIndex) {
+        const tail = source.slice(offset, node.endIndex);
+        // The next line's indentation, given to this block by the parser (" - b" under "- a"):
+        // indentation like any other, hoistContinuations moves it to the block it belongs to.
+        result.push(source[offset - 1] === "\n" && /^[ \t]+$/.test(tail) ? { type: "indent", children: [tail] } : tail);
+      }
       return result;
     }
 
@@ -483,8 +502,7 @@ export async function createMarkdown() {
           ? { type: node.type, children: children(node, node.children) }
           : source.slice(coveredUntil, node.endIndex);
       }
-      // Half-typed "# " or "- " is a parse error: already shown as heading / list (a list marker
-      // only once the caret has left it).
+      // Half-typed "# " or "- " is a parse error: already shown as heading / list.
       if (node.type === "ERROR") {
         const pending = source.slice(node.startIndex, node.endIndex);
         if (/^#{1,6}[ \t]+$/.test(pending)) {
@@ -499,13 +517,6 @@ export async function createMarkdown() {
             child.type === "list_marker_parenthesis",
         );
         if (listMarker && /^(?:[-+*]|\d+[.)])[ \t]+$/.test(pending)) {
-          if (
-            activeOffset !== undefined &&
-            activeOffset >= node.startIndex &&
-            activeOffset <= node.endIndex
-          ) {
-            return pending;
-          }
           return {
             type: "list",
             children: [{ type: "list_item", children: children(node, node.children) }],
@@ -591,6 +602,54 @@ export async function createMarkdown() {
         if (content && underline) {
           // The underline (with the line break before it) is hidden unless the heading is active.
           const textEnd = content.endIndex - lineEndingLength(content.endIndex);
+          // While the caret is on the underline it is text: a "-" typed under a line (on the way
+          // to "  - item") does not turn that line into a heading yet.
+          const underlineLine = source.lastIndexOf("\n", underline.startIndex - 1) + 1;
+          if (activeOffset !== undefined && activeOffset >= underlineLine && activeOffset <= underline.endIndex) {
+            // A lone "-" is the list item being typed: shown as that item, at the level its
+            // indentation gives it once text follows ("    -" under "  - item": nested).
+            const pending = source.slice(underlineLine, underline.endIndex).match(/^([ \t]*)-[ \t]*$/);
+            if (pending) {
+              const markerStart = underlineLine + (pending[1]?.length ?? 0);
+              const rest = source.slice(underline.endIndex, node.endIndex);
+              const lineBreak = rest.match(/^\r?\n/)?.[0] ?? "";
+              const nextIndent = rest.slice(lineBreak.length);
+              return {
+                type: "fragment",
+                children: [
+                  {
+                    type: "paragraph",
+                    children: children(
+                      { startIndex: content.startIndex, endIndex: underlineLine, type: content.type },
+                      content.children.filter((child) => child.startIndex < underlineLine),
+                    ),
+                  },
+                  {
+                    type: "list",
+                    children: [
+                      {
+                        type: "list_item",
+                        children: [
+                          ...(pending[1] ? [{ type: "indent", children: [pending[1]] }] : []),
+                          { type: "list_marker_minus", children: [source.slice(markerStart, underline.endIndex)] },
+                          ...(lineBreak ? [lineBreak] : []),
+                        ],
+                      },
+                    ],
+                  },
+                  // The next line's indentation (hoistContinuations moves it to that line's block).
+                  ...(nextIndent ? [{ type: "indent", children: [nextIndent] }] : []),
+                ],
+              };
+            }
+            return {
+              type: "paragraph",
+              children: [
+                ...children({ startIndex: content.startIndex, endIndex: textEnd, type: content.type }, content.children),
+                source.slice(textEnd, node.endIndex),
+              ],
+            };
+          }
           return {
             type: node.type,
             start: underline.type === "setext_h1_underline" ? 1 : 2,
@@ -620,16 +679,29 @@ export async function createMarkdown() {
         const endIndex = node.endIndex - lineEndingLength(node.endIndex);
 
         const marker = node.namedChildren.find((child) => child.type.startsWith("atx_h"));
+        const rendered = children(
+          { startIndex: node.startIndex, endIndex, type: node.type },
+          node.children,
+        );
+        // The spaces after a hidden "#" are hidden with it: as text in the heading's font size
+        // they would indent each heading level differently.
+        const [first, second] = rendered;
+        if (
+          node.type === "atx_heading" &&
+          typeof first === "object" &&
+          first.type === "marker" &&
+          typeof second === "string" &&
+          /^[ \t]+$/.test(second)
+        ) {
+          rendered.splice(0, 2, { ...first, children: [...first.children, second] });
+        }
 
         return {
           type: node.type,
           ...(node.type === "atx_heading" && marker
             ? { start: Number(marker.type.match(/\d+/)?.[0]) }
             : {}),
-          children: children(
-            { startIndex: node.startIndex, endIndex, type: node.type },
-            node.children,
-          ),
+          children: rendered,
         };
       }
       if (node.type === "inline" || node.type === "pipe_table_cell") {

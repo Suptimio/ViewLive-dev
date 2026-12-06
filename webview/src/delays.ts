@@ -17,4 +17,6 @@ export const delays = {
   editSend: 100,
   /** Pause before changed preferences are saved, e.g. while typing CSS (host/preferences.ts). */
   preferencesSave: 300,
+  /** A theme switch here waits for the other tabs to receive it, so all change together (ui/toolbar.ts). */
+  themeSync: 10,
 };

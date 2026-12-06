@@ -201,6 +201,17 @@
   padding-left: 2em;
 }
 
+/* A nested list has no space below it, like on GitHub. */
+:root[data-profile="github"] #editor [data-syntax="list"] [data-syntax="list"],
+:root[data-profile="github"] #editor :is(ul, ol) :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+/* "- - b" on the caret's line: the list's other items keep the list's indentation (syntax.css). */
+:root[data-profile="github"] #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
+  margin-left: 2em;
+}
+
 :root[data-profile="github"] #editor [data-syntax="list_item"],
 :root[data-profile="github"] #editor li {
   display: block;
@@ -230,8 +241,9 @@
   display: none;
 }
 
+/* Shown as "---" it keeps the bar's height (the text overflows it): nothing below moves. */
 :root[data-profile="github"] #editor [data-active][data-syntax="thematic_break"] {
-  height: auto;
+  line-height: 0.25em;
   border: 0;
   background: none;
   color: inherit;

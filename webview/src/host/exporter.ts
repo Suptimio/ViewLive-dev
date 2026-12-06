@@ -14,7 +14,9 @@ export function setupExporter(
     try {
       const editor = paper.querySelector<HTMLElement>("#editor");
       if (!editor) throw new Error("There is no rendered Markdown to export.");
-      // Without focus the caret's line is rendered like every other line (editor.ts).
+      // Without focus the caret's line is rendered like every other line (editor.ts). The caret goes
+      // first: put back after the re-render, it would give the editor its focus again.
+      window.getSelection()?.removeAllRanges();
       editor.blur();
       const width = Math.ceil(paper.getBoundingClientRect().width);
       sendExport(await paperPage(editor, { openDetails: true, standalone: { width } }));

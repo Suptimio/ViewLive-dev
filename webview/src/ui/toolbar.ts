@@ -43,8 +43,9 @@ export function setupToolbar(hooks: { onThemeSelected(mode: ThemeMode): void }):
     option.addEventListener("click", () => {
       const mode = option.dataset.themeMode;
       if (!isThemeMode(mode)) return;
-      setTheme(mode);
       hooks.onThemeSelected(mode);
+      // The other tabs get the choice through the extension: this one waits about that long.
+      window.setTimeout(() => setTheme(mode), delays.themeSync);
     });
   }
   onThemeChange(updateThemeOptions);

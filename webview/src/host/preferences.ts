@@ -32,15 +32,18 @@ export function readSavedPreferences(): Preferences {
 
 let pendingSave: number | undefined;
 
-/** Saves for this panel right away and globally (through the extension) after a pause. */
-export function savePreferences(preferences: Preferences): void {
+/**
+ * Saves for this panel right away and globally (through the extension) after a pause, or at once
+ * with `now` (a theme switch: the other tabs change together with this one).
+ */
+export function savePreferences(preferences: Preferences, now = false): void {
   setPanelState(preferences);
   // Debounced: the CSS editor saves on every keystroke.
   window.clearTimeout(pendingSave);
   pendingSave = window.setTimeout(() => {
     pendingSave = undefined;
     postToHost({ type: "preferences", preferences });
-  }, delays.preferencesSave);
+  }, now ? 0 : delays.preferencesSave);
 }
 
 /** Fires when another tab changed the preferences (relayed by the extension). */

@@ -82,10 +82,6 @@
   color: transparent;
 }
 
-#editor [data-caret-block] {
-  display: block;
-}
-
 /* Its rendered HTML is a block: an inline host would leave an empty line above it. */
 [data-syntax="html_block"][data-preview] {
   display: block;
@@ -133,6 +129,28 @@
 [data-syntax="list_item"] {
   display: block;
   counter-increment: markdown-list;
+}
+
+/* "- - b": a list right behind a marker starts on the marker's line, like GitHub ("• ◦ b"). The
+   bullet hangs left of the list's first line, so the list keeps its indentation for all its
+   items and leaves no empty line above it. */
+[data-syntax="list_item"]:has(> [data-syntax^="list_marker_"]:not([data-active]) + [data-syntax="list"])::before,
+[data-syntax^="list_marker_"]:not([data-active]):has(+ [data-syntax="list"]) {
+  float: left;
+}
+
+/* On the caret's line it is text: "- - b" flows as typed (a hanging marker would leave a gap
+   after it, and the arrow keys would stay on its line). The list's other items keep its
+   indentation (the profiles set their own). */
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"],
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:first-child {
+  display: inline;
+  margin: 0;
+  padding: 0;
+}
+
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
+  margin-left: 1.5em;
 }
 
 [data-syntax="list_gap"] {
@@ -264,10 +282,19 @@
 }
 
 [data-syntax="marker"],
-[data-syntax="indent"],
 [data-syntax^="list_marker_"] {
   font-size: 0;
   opacity: 0;
+}
+
+/* Indentation of lines inside lists and quotes is not shown: the block's CSS indents them. */
+[data-syntax="indent"] {
+  display: none;
+}
+
+/* Except on the caret's line, like the markers: spaces typed there show at once. */
+[data-active][data-syntax="indent"] {
+  display: inline;
 }
 
 [data-active][data-syntax="marker"],

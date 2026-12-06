@@ -191,6 +191,17 @@
   padding-left: 2em;
 }
 
+/* A nested list has no space below it, like on GitLab. */
+:root[data-profile="gitlab"] #editor [data-syntax="list"] [data-syntax="list"],
+:root[data-profile="gitlab"] #editor :is(ul, ol) :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+/* "- - b" on the caret's line: the list's other items keep the list's indentation (syntax.css). */
+:root[data-profile="gitlab"] #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
+  margin-left: 2em;
+}
+
 :root[data-profile="gitlab"] #editor [data-syntax="list_item"],
 :root[data-profile="gitlab"] #editor li {
   display: block;
@@ -218,9 +229,10 @@
   display: none;
 }
 
+/* Shown as "---" the line keeps its border's space: nothing below moves. */
 :root[data-profile="gitlab"] #editor [data-active][data-syntax="thematic_break"] {
   height: auto;
-  border: 0;
+  border-top-color: transparent;
   background: none;
   color: inherit;
 }

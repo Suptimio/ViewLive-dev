@@ -208,13 +208,14 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
   /** Stores the preferences sent by one editor and passes them on to the others. */
   private async savePreferences(source: EditorState, value: unknown): Promise<void> {
     const preferences = sanitizePreferences(value);
-    await this.context.globalState.update(preferencesKey, preferences);
-    // Keep other open ViewLive editors in sync with the new choice.
-    await Promise.all(
-      [...this.editors]
+    // Keep other open ViewLive editors in sync with the new choice: sent before it is stored, so
+    // they change together with the one it came from.
+    await Promise.all([
+      ...[...this.editors]
         .filter((state) => state !== source && state.ready)
         .map((state) => state.panel.webview.postMessage({ type: "preferences", preferences })),
-    );
+      this.context.globalState.update(preferencesKey, preferences),
+    ]);
   }
 
   /** Re-sends the custom stylesheets to every open editor (settings or CSS files changed). */
