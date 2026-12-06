@@ -715,6 +715,11 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     restoreSelection(editor, { anchor: lineStart, focus: lineStart });
   });
   document.addEventListener("selectionchange", syncActiveLine);
+  // "selectionchange" comes after the next frame: a caret moved by a key or the mouse would show for
+  // a moment where the browser puts it (on an empty line below a list: indented like the list).
+  for (const type of ["keydown", "mousedown"]) {
+    editor.addEventListener(type, () => requestAnimationFrame(syncActiveLine));
+  }
   editor.addEventListener("focus", syncActiveLine);
   editor.addEventListener("blur", syncActiveLine);
   editor.addEventListener("keydown", (event) => {

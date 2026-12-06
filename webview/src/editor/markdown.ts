@@ -370,7 +370,9 @@ export async function createMarkdown() {
               : gap,
           );
         }
-        const lastListItemChild = child.type === "list_item" ? child.namedChildren.at(-1) : undefined;
+        // Without the parser's nodes of no length, one for each empty line below an item without text.
+        const lastListItemChild =
+          child.type === "list_item" ? child.namedChildren.filter((part) => part.endIndex > part.startIndex).at(-1) : undefined;
         // A list item's last block (paragraph, heading, code, quote, ...) already ends with the
         // item's line break.
         const lineEnding =
