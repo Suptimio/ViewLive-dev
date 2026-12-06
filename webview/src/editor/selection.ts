@@ -98,8 +98,7 @@ export function restoreSelection(editor: HTMLElement, saved: { anchor: number; f
 
 /**
  * Marks with `data-active` what shows its source: the elements around the caret and every marker
- * and indentation on the caret's line (spaces being typed show at once). CSS hides the markers
- * and shows previews everywhere else.
+ * on the caret's line. CSS hides the markers and shows previews everywhere else.
  */
 export function revealSyntax(editor: HTMLElement) {
   const active = new Set<HTMLElement>();
@@ -126,7 +125,7 @@ export function revealSyntax(editor: HTMLElement) {
     const lineBreak = source.indexOf("\n", focusOffset);
     const lineEnd = lineBreak === -1 ? source.length : lineBreak;
     for (const marker of editor.querySelectorAll<HTMLElement>(
-      '[data-syntax="marker"], [data-syntax^="list_marker_"], [data-syntax^="task_list_marker_"], [data-syntax="indent"]',
+      '[data-syntax="marker"], [data-syntax^="list_marker_"], [data-syntax^="task_list_marker_"]',
     )) {
       const range = document.createRange();
       range.selectNodeContents(editor);

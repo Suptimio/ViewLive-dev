@@ -40,6 +40,8 @@ export function findList(source: string, offset: number): ListBlock | null {
       owner = index;
       break;
     }
+    // Text without indentation is not in the list above it (listExits in editor/markdown.ts).
+    if (/^\S/.test(line)) return null;
   }
   if (owner === -1) return null;
   const baseIndent = indentWidth(lines[owner] ?? "");

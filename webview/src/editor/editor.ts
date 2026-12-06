@@ -17,6 +17,9 @@ type Markdown = Awaited<ReturnType<typeof createMarkdown>>;
  */
 const listItem = /^([ \t]*)((?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(?:([-+*])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/;
 
+/** Width of an indentation, a tab counting as four spaces. */
+const columns = (indentation = "") => indentation.replaceAll("\t", "    ").length;
+
 /**
  * Turns `editor` into the Markdown editor and returns the API the tool actions use.
  *
@@ -46,8 +49,47 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   }
 
   /**
+   * The list levels open above the line at `lineStart`, outermost first, each with its last item:
+   * the indentation and column of its marker, the column of its text, its number.
+   */
+  function levelsAbove(source: string, lineStart: number): { indent: string; column: number; text: number; number: number }[] {
+    const levels: ReturnType<typeof levelsAbove> = [];
+    const lines = source.slice(0, lineStart).split("\n").slice(0, -1);
+    for (let index = lines.length - 1; index >= 0; index--) {
+      const line = lines[index] ?? "";
+      const item = line.match(listItem);
+      // Text right under an item only interrupts the list (listExits in markdown.ts).
+      if (!item && /^\S/.test(line) && !lines[index - 1]?.trim()) break;
+      if (!item) continue;
+      const inner = levels[0]?.column ?? Infinity;
+      let [, indent = ""] = item;
+      const opened: typeof levels = [];
+      // Every marker on the line opens a level ("- - b"); a task box is none.
+      for (const [marker] of line.slice(indent.length, item[0].length - (item[7]?.length ?? 0)).matchAll(/\S+[ \t]+/g)) {
+        const column = columns(indent);
+        if (column < inner) opened.push({ indent, column, text: column + marker.length, number: parseInt(marker, 10) || 0 });
+        indent += " ".repeat(marker.length);
+      }
+      levels.unshift(...opened);
+    }
+    return levels;
+  }
+
+  /**
+   * How far in a line indented by `column` starts below `levels`, in list levels: 1 is where the
+   * text of a top-level item and the markers of its sub-items stand.
+   */
+  function listLevel(levels: ReturnType<typeof levelsAbove>, column: number): number {
+    const index = levels.findIndex(({ text }) => column < text);
+    const level = levels[index];
+    return level ? index + Math.max(0, column - level.column) / (level.text - level.column) : levels.length;
+  }
+
+  /**
    * An empty line has no text node the caret could sit in. A zero-width span (not part of the
    * source, see selection.ts) gives it one: at `offset`, or at the end after a final line break.
+   * Also in a list, where the source in front of the caret is hidden or hangs in the margin: on a
+   * line of spaces, and behind the marker of an item without text.
    */
   function ensureCaretPlaceholder(source: string, offset?: number): void {
     const position = offset ?? (source.endsWith("\n") ? source.length : undefined);
@@ -55,7 +97,10 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const lineStart = source.lastIndexOf("\n", position - 1) + 1;
     const lineEndIndex = source.indexOf("\n", position);
     const lineEnd = lineEndIndex === -1 ? source.length : lineEndIndex;
-    if (source.slice(lineStart, lineEnd) !== "") return;
+    const line = source.slice(lineStart, lineEnd);
+    const emptyItem = position === lineEnd && line !== "" && line.match(listItem)?.[0] === line;
+    const levels = line.trim() ? [] : levelsAbove(source, lineStart);
+    if (line && !emptyItem && !levels.length) return;
 
     const placeholder = document.createElement("span");
     placeholder.dataset.caretPlaceholder = "";
@@ -63,7 +108,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     placeholder.setAttribute("aria-hidden", "true");
     placeholder.textContent = "\u200b";
 
-    if (position === source.length) {
+    if (position === source.length && !line) {
       editor.append(placeholder);
       return;
     }
@@ -87,14 +132,30 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       if (remaining === node.length && node.data.endsWith("\n")) {
         while (!textFollows(end) && end.parentNode && end.parentNode !== editor) end = end.parentNode;
       }
-      const before = remaining === node.length ? end.nextSibling : node.splitText(remaining);
-      end.parentNode?.insertBefore(placeholder, before);
-      // A blank line the parser gives to a list item (the one after it) starts at the list's left
-      // edge, where text typed there goes (typeText), not at that item's indentation.
-      if (placeholder.parentElement?.dataset.syntax === "list_item") {
-        let list = placeholder.closest('[data-syntax="list"]');
-        for (let outer = list; outer; outer = outer.parentElement?.closest('[data-syntax="list"]') ?? null) list = outer;
-        if (list) placeholder.style.marginLeft = `${list.getBoundingClientRect().left - placeholder.getBoundingClientRect().left}px`;
+      const prefix = node.parentElement?.closest('[data-syntax="indent"], [data-syntax^="list_marker_"], [data-syntax^="task_list_marker_"]');
+      if (prefix) {
+        prefix.after(placeholder);
+      } else {
+        const before = remaining === node.length ? end.nextSibling : node.splitText(remaining);
+        end.parentNode?.insertBefore(placeholder, before);
+      }
+      // A blank line below a list starts where text or an item typed there goes, not where the
+      // parser puts it. A box of its own, wide enough for the caret: Chromium draws none outside of
+      // the block it is in.
+      const list = [...editor.querySelectorAll('[data-syntax="list"]')]
+        .filter(
+          (candidate) =>
+            !candidate.parentElement?.closest('[data-syntax="list"]') &&
+            candidate.compareDocumentPosition(placeholder) & Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+        .at(-1);
+      if (levels.length && list?.firstElementChild && !placeholder.closest('[data-syntax$="_code_block"], [data-syntax="block_quote"]')) {
+        // The line the caret comes from may still show its markers, "- - b" is laid out differently then.
+        for (const marker of editor.querySelectorAll('[data-active][data-syntax^="list_marker_"]')) marker.removeAttribute("data-active");
+        const indent = listLevel(levels, columns(source.slice(lineStart, position))) * parseFloat(getComputedStyle(list.firstElementChild).paddingLeft);
+        placeholder.style.display = "inline-block";
+        placeholder.style.width = "2px";
+        placeholder.style.marginLeft = `${list.getBoundingClientRect().left + indent - placeholder.getBoundingClientRect().left}px`;
       }
       return;
     }
@@ -211,59 +272,37 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   }
 
   /**
-   * Typing: text typed into an empty line right under a list item starts a blank line first, as
-   * a line right under a list item still belongs to it in Markdown; spaces and a list marker
-   * ("  -", "1.") go on without one and make an item.
-   */
-  function typeText(text: string): void {
-    const selection = readSelection(editor);
-    if (selection && selection.anchor === selection.focus && /^[^\s\-+*\d]/.test(text)) {
-      const caret = selection.focus;
-      const lineStart = currentSource.lastIndexOf("\n", caret - 1) + 1;
-      const lineBreak = currentSource.indexOf("\n", caret);
-      const lineEnd = lineBreak === -1 ? currentSource.length : lineBreak;
-      const above = currentSource.slice(currentSource.lastIndexOf("\n", lineStart - 2) + 1, Math.max(lineStart - 1, 0));
-      if (lineStart > 0 && lineStart === lineEnd && listItem.test(above)) {
-        replaceText(caret, caret, `\n${text}`);
-        return;
-      }
-    }
-    insertText(text);
-  }
-
-  /**
-   * Backspace that deletes the last marker character of an empty line right under a list item
-   * ("  -", "3") empties the line, indentation included: the caret is at its start again (text
-   * typed there leaves the list, see typeText). Behind the markers of outer items ("- -",
-   * "-   -", "1. -") it goes back one level: the line is the outer list's next item ("- ", "2. ").
+   * Backspace in a list, right behind an item's marker: the marker goes, the caret keeps its
+   * indentation ("  - " -> "  "). Right behind a line's indentation: the indentation goes, the line
+   * is no longer in the list (listExits in markdown.ts). Behind the markers of outer items ("- - ",
+   * "1. - ") it goes back one level: the line is the outer list's next item ("- ", "2. ").
    */
   function leaveList(inputType: string): boolean {
     if (inputType !== "deleteContentBackward") return false;
     const selection = readSelection(editor);
     if (!selection || selection.anchor !== selection.focus) return false;
+    const node = window.getSelection()?.focusNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    if (!element?.closest('[data-syntax="list"]') || element.closest('[data-syntax$="_code_block"]')) return false;
     const caret = selection.focus;
     const lineStart = currentSource.lastIndexOf("\n", caret - 1) + 1;
-    const lineBreak = currentSource.indexOf("\n", caret);
-    const lineEnd = lineBreak === -1 ? currentSource.length : lineBreak;
-    if (lineStart === 0) return false;
-    const above = currentSource.slice(currentSource.lastIndexOf("\n", lineStart - 2) + 1, lineStart - 1);
-    if (
-      !/^[-+*\d]$/.test(currentSource.charAt(caret - 1)) ||
-      currentSource.slice(caret, lineEnd).trim() ||
-      !listItem.test(above)
-    ) {
-      return false;
-    }
-    const before = currentSource.slice(lineStart, caret - 1);
-    if (!before.trim()) {
-      replaceText(lineStart, lineEnd, "");
+    const before = currentSource.slice(lineStart, caret);
+    const item = before.match(listItem);
+    if (item?.[0] === before) {
+      const [, indent = "", markers = ""] = item;
+      const outer = `${indent}${markers}`.match(listItem);
+      if (!outer) {
+        replaceText(lineStart, caret, indent);
+        return true;
+      }
+      const [, , outerMarkers, bullet, number, delimiter] = outer;
+      // Enter copied the outer markers from the item above: a number is that item's, plus one.
+      const copied = currentSource.slice(0, lineStart).split("\n").at(-2)?.startsWith(outer[0]);
+      replaceText(lineStart, caret, `${indent}${outerMarkers}${bullet ?? `${Number(number) + (copied ? 1 : 0)}${delimiter}`} `);
       return true;
     }
-    const outer = before.match(listItem);
-    if (!outer || outer[0] !== before || outer[7]) return false;
-    const [, indent, markers, bullet, number, delimiter] = outer;
-    // Enter copied the outer markers from the item above: a number is that item's, plus one.
-    replaceText(lineStart, lineEnd, `${indent}${markers}${bullet ?? `${Number(number) + 1}${delimiter}`} `);
+    if (!before || before.trim()) return false;
+    replaceText(lineStart, caret, "");
     return true;
   }
 
@@ -451,7 +490,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (event.isComposing) return;
     if (event.inputType === "insertText" || event.inputType === "insertReplacementText") {
       event.preventDefault();
-      typeText(event.data ?? "");
+      insertText(event.data ?? "");
     } else if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
       event.preventDefault();
       insertParagraph();
@@ -537,6 +576,12 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
         ? currentSource.lastIndexOf("\n", selection.focus - 1) + 1
         : -1;
     if (activeLine === renderedActiveLine) {
+      // Moved within the line, to the end of an item without text.
+      if (selection && activeLine !== -1 && !editor.querySelector(`[data-caret-offset="${selection.focus}"]`)) {
+        removeCaretPlaceholders();
+        ensureCaretPlaceholder(currentSource, selection.focus);
+        if (editor.querySelector("[data-caret-placeholder]")) restoreSelection(editor, selection);
+      }
       revealSyntax(editor);
       return;
     }
@@ -698,7 +743,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       return;
     }
     */
-    // Tab / Shift+Tab in a bullet list item indents / outdents it by two spaces.
+    // Tab / Shift+Tab moves a list item one level in / out.
     if (event.key !== "Tab") return;
     const selection = readSelection(editor);
     if (!selection || selection.anchor !== selection.focus) return;
@@ -706,18 +751,38 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const lineStart = currentSource.lastIndexOf("\n", offset - 1) + 1;
     const lineEndIndex = currentSource.indexOf("\n", offset);
     const lineEnd = lineEndIndex === -1 ? currentSource.length : lineEndIndex;
-    const line = currentSource.slice(lineStart, lineEnd);
-    if (!/^([ \t]*)([-+*])[ \t]+/.test(line)) return;
+    const item = currentSource.slice(lineStart, lineEnd).match(listItem);
+    if (!item) return;
     event.preventDefault();
+    const [, indent = "", markers = "", , number, delimiter] = item;
+    const levels = levelsAbove(currentSource, lineStart);
+    const column = columns(indent);
+    let removed = indent.length;
+    let prefix = "";
+    let previous = 0;
     if (event.shiftKey) {
-      const indentation = line.match(/^[ \t]*/)?.[0] ?? "";
-      // Without indentation an outer item's marker goes ("- - b", "-   - b": "- b").
-      const outerMarker = line.match(listItem)?.[2]?.match(/^(?:[-+*]|\d{1,9}[.)])[ \t]+/)?.[0] ?? "";
-      const remove = indentation.startsWith("\t") ? 1 : indentation.startsWith("  ") ? 2 : outerMarker.length;
-      if (remove) replaceText(lineStart, lineStart + remove, "", Math.max(lineStart, offset - remove));
+      // Out: to the level of the item it is in. Without indentation an outer item's marker goes
+      // ("- - b", "-   - b": "- b").
+      const outer = levels.filter((level) => level.column < column).at(-1);
+      removed ||= markers.match(/^\S+[ \t]+/)?.[0].length ?? 0;
+      if (!removed) return;
+      prefix = outer?.indent ?? "";
+      previous = outer?.number ?? 0;
     } else {
-      replaceText(lineStart, lineStart, "  ", offset + 2);
+      // In: into the item above on its level, like the items already in there or below its text.
+      const index = levels.filter((level) => level.column <= column).length;
+      const parent = levels[index - 1];
+      if (!parent) return;
+      prefix = levels[index]?.indent ?? parent.indent + " ".repeat(parent.text - parent.column);
+      previous = levels[index]?.number ?? 0;
+      if (columns(prefix) <= column) return;
     }
+    // A number goes on from the item above on the new level.
+    if (number && !markers) {
+      prefix += `${previous + 1}${delimiter}`;
+      removed += number.length + 1;
+    }
+    replaceText(lineStart, lineStart + removed, prefix, Math.max(lineStart, offset + prefix.length - removed));
   });
 
   // ----- API for actions (tool menu) -----

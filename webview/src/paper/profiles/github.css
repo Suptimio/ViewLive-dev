@@ -16,6 +16,8 @@
   --editor-border: transparent;
   --editor-radius: 0;
   --editor-padding: 0;
+  --list-indent: 2em;
+  --list-marker-align: right;
 
   --table-cell-padding: 6px 13px;
   --table-cell-border-width: 1px;
@@ -26,8 +28,7 @@
   --task-box-size: 13px;
   --task-box-border-width: 1px;
   --task-box-radius: 2px;
-  --task-box-margin: 0 0.2em 0.25em -1.4em;
-  --task-box-align: middle;
+  --task-box-margin: 0 7px 0 -20px;
 
   /* Footnote definitions: GitHub's footnotes section text size. */
   --footnote-text-size: 12px;
@@ -196,8 +197,10 @@
 :root[data-profile="github"] #editor [data-syntax="list"],
 :root[data-profile="github"] #editor ul,
 :root[data-profile="github"] #editor ol {
-  display: block;
   margin: 0 0 16px;
+}
+
+:root[data-profile="github"] #editor :is(ul, ol) {
   padding-left: 2em;
 }
 
@@ -205,11 +208,6 @@
 :root[data-profile="github"] #editor [data-syntax="list"] [data-syntax="list"],
 :root[data-profile="github"] #editor :is(ul, ol) :is(ul, ol) {
   margin-bottom: 0;
-}
-
-/* "- - b" on the caret's line: the list's other items keep the list's indentation (syntax.css). */
-:root[data-profile="github"] #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
-  margin-left: 2em;
 }
 
 :root[data-profile="github"] #editor [data-syntax="list_item"],

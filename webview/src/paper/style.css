@@ -26,6 +26,9 @@
   --editor-border: transparent;
   --editor-radius: 0;
   --editor-padding: 0;
+  /* Lists (syntax.css): how far each level is indented, where the bullet stands in that space. */
+  --list-indent: 1.25em;
+  --list-marker-align: left;
 }
 
 .paper {

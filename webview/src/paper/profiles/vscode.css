@@ -25,6 +25,8 @@
   --editor-border: transparent;
   --editor-radius: 0;
   --editor-padding: 0;
+  --list-indent: 2em;
+  --list-marker-align: right;
 
   /* Tables: no vertical lines, a rule under the header and between rows. */
   --table-cell-padding: 5px 10px;
@@ -246,8 +248,10 @@
 :root[data-profile="vscode"] #editor [data-syntax="list"],
 :root[data-profile="vscode"] #editor ul,
 :root[data-profile="vscode"] #editor ol {
-  display: block;
   margin: 0 0 16px;
+}
+
+:root[data-profile="vscode"] #editor :is(ul, ol) {
   padding-left: 2em;
 }
 
@@ -255,11 +259,6 @@
 :root[data-profile="vscode"] #editor [data-syntax="list"] [data-syntax="list"],
 :root[data-profile="vscode"] #editor :is(ul, ol) :is(ul, ol) {
   margin-bottom: 0;
-}
-
-/* "- - b" on the caret's line: the list's other items keep the list's indentation (syntax.css). */
-:root[data-profile="vscode"] #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
-  margin-left: 2em;
 }
 
 :root[data-profile="vscode"] #editor [data-syntax="list_item"],

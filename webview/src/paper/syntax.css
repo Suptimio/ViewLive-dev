@@ -121,36 +121,63 @@
   counter-reset: markdown-list;
 }
 
-/* Nested lists: the source indentation is hidden, so the indent comes from here. */
-[data-syntax="list"] [data-syntax="list"] {
-  padding-left: 1.5em;
-}
-
+/* The text of an item starts at its padding, and so do its other lines and the lists in it. The
+   source indentation is hidden. */
 [data-syntax="list_item"] {
   display: block;
+  padding-left: var(--list-indent);
   counter-increment: markdown-list;
 }
 
-/* "- - b": a list right behind a marker starts on the marker's line, like GitHub ("• ◦ b"). The
-   bullet hangs left of the list's first line, so the list keeps its indentation for all its
-   items and leaves no empty line above it. */
-[data-syntax="list_item"]:has(> [data-syntax^="list_marker_"]:not([data-active]) + [data-syntax="list"])::before,
-[data-syntax^="list_marker_"]:not([data-active]):has(+ [data-syntax="list"]) {
-  float: left;
+/* The bullet hangs in that padding. On the caret's line the source marker takes the same box:
+   nothing moves between editing and rendering. (No float: the arrow keys would stop in it.) */
+[data-syntax="list_item"]::before,
+[data-active][data-syntax^="list_marker_"] {
+  display: inline-block;
+  min-width: var(--list-indent);
+  margin-left: calc(-1 * var(--list-indent));
+  text-align: var(--list-marker-align);
+  white-space: pre;
 }
 
-/* On the caret's line it is text: "- - b" flows as typed (a hanging marker would leave a gap
-   after it, and the arrow keys would stay on its line). The list's other items keep its
-   indentation (the profiles set their own). */
+/* "- - b": a list right behind a marker starts on the marker's line, like GitHub ("• ◦ b"). */
+[data-syntax^="list_marker_"] + [data-syntax="list"] {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+}
+
+:root #editor [data-syntax^="list_marker_"] + [data-syntax="list"] > [data-syntax="list_item"]:first-child {
+  margin-top: 0;
+}
+
+:root #editor [data-syntax^="list_marker_"] + [data-syntax="list"] [data-syntax="list_item"]:last-child {
+  margin-bottom: 0;
+}
+
+/* On the caret's line that list is part of the line (the arrow keys would stop at a box of its
+   own), at the same place: the item's padding covers both levels, so wrapped lines stay as well. */
+:root #editor [data-syntax="list_item"]:has(> [data-syntax^="list_marker_"][data-active] + [data-syntax="list"]) {
+  padding-left: calc(2 * var(--list-indent));
+}
+
+:root #editor [data-syntax^="list_marker_"][data-active]:has(+ [data-syntax="list"]) {
+  margin-left: calc(-2 * var(--list-indent));
+}
+
 :root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"],
-:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:first-child {
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"][data-syntax]:first-child {
   display: inline;
   margin: 0;
   padding: 0;
 }
 
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > :first-child > [data-syntax^="list_marker_"] {
+  margin-left: 0;
+}
+
 :root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
-  margin-left: 1.5em;
+  margin-left: calc(-1 * var(--list-indent));
 }
 
 [data-syntax="list_gap"] {
@@ -180,7 +207,9 @@
   content: counter(markdown-list) ") ";
 }
 
-[data-syntax="list_item"]:has(> [data-syntax^="list_marker_"][data-active])::before {
+/* An item without a marker only holds the level of the items in it (listExits in markdown.ts). */
+[data-syntax="list_item"]:has(> [data-syntax^="list_marker_"][data-active])::before,
+[data-syntax="list_item"]:not(:has(> [data-syntax^="list_marker_"]))::before {
   content: none;
 }
 
@@ -203,8 +232,9 @@
   box-sizing: border-box;
   width: var(--task-box-size, 15px);
   height: var(--task-box-size, 15px);
-  /* A negative left margin hangs the box into the bullet's place (like GitHub). */
-  margin: var(--task-box-margin, 0 0.4rem 0 0);
+  /* A negative left margin hangs the box into the bullet's place (like GitHub); together with the
+     box the margins take no space, the text starts like that of every item. */
+  margin: var(--task-box-margin, 0 5px 0 -20px);
   border: var(--task-box-border-width, 1.5px) solid var(--task-box-border, var(--muted));
   border-radius: var(--task-box-radius, 3px);
   background: var(--task-box-background, transparent);
@@ -226,6 +256,27 @@
 [data-active][data-syntax^="task_list_marker_"] {
   font-size: inherit;
   color: var(--marker);
+}
+
+/* "- [ ] " hangs left of the text as well, the text stays where it is. */
+[data-active][data-syntax^="task_list_marker_"],
+[data-active][data-syntax^="list_marker_"]:has(+ [data-syntax^="task_list_marker_"]) {
+  --task-source: 1.4em;
+
+  display: inline-block;
+  min-width: 0;
+  width: var(--task-source);
+  text-align: right;
+  white-space: pre;
+}
+
+[data-active][data-syntax^="list_marker_"]:has(+ [data-syntax^="task_list_marker_"]) {
+  margin-left: calc(-2 * var(--task-source));
+}
+
+/* "- - [ ] " */
+:root #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > :first-child > [data-syntax^="list_marker_"]:has(+ [data-syntax^="task_list_marker_"]) {
+  margin-left: calc(var(--list-indent) - 2 * var(--task-source));
 }
 
 [data-active][data-syntax^="task_list_marker_"]::before {
@@ -287,14 +338,10 @@
   opacity: 0;
 }
 
-/* Indentation of lines inside lists and quotes is not shown: the block's CSS indents them. */
+/* Indentation of lines inside lists and quotes is not shown: the block's CSS indents them. On a
+   line of spaces below a list the caret shows it (ensureCaretPlaceholder in editor.ts). */
 [data-syntax="indent"] {
   display: none;
-}
-
-/* Except on the caret's line, like the markers: spaces typed there show at once. */
-[data-active][data-syntax="indent"] {
-  display: inline;
 }
 
 [data-active][data-syntax="marker"],

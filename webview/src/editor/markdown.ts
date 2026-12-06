@@ -176,6 +176,93 @@ function hoistContinuations(nodes: VNode[]): void {
   }
 }
 
+/** Width of an indentation, a tab counting as four spaces. */
+const columns = (indentation: string) => indentation.replaceAll("\t", "    ").length;
+
+/**
+ * The list items around `node`, outermost first: where the marker stands, its column and that of
+ * the item's text, and a line that opens the same item again ("  - ").
+ */
+function listLevels(node: Node | null, source: string) {
+  const levels: { start: number; column: number; content: number; opening: string }[] = [];
+  for (let item = node; item; item = item.parent) {
+    const marker = item.type === "list_item" ? item.namedChildren.find((child) => child.type.startsWith("list_marker_")) : undefined;
+    if (!marker) continue;
+    const start = marker.startIndex + marker.text.search(/\S/);
+    const indentation = source.slice(source.lastIndexOf("\n", start - 1) + 1, start).replace(/\S/g, " ");
+    const opening = `${indentation}${source.slice(start, marker.endIndex)}`.replace(/(?<=\S)$/, " ");
+    levels.unshift({ start, column: columns(indentation), content: columns(opening), opening });
+  }
+  return levels;
+}
+
+/**
+ * Where a line right under a list item, indented no further than its marker, leaves the item.
+ * Markdown still counts it to the item ("- a", "x" below); here it is text of its own, without an
+ * empty line in between. The parser gets that empty line instead, and after the text a line for
+ * each item it left that still goes on ("    - c"): what follows keeps its level. A sub-item
+ * without text yet ("  1. ") gets an empty line as well, or it would be text of the item above.
+ */
+function listExits(root: Node, source: string): { at: number; text: string }[] {
+  const exits: { at: number; text: string }[] = [];
+  const reopen = (levels: ReturnType<typeof listLevels>) => `\n${levels.map((level) => `${level.opening}\n`).join("")}`;
+  for (const item of root.descendantsOfType("list_item")) {
+    for (const child of item.namedChildren) {
+      // A lone "-" below the text, an item being typed, makes it a heading for the parser.
+      const heading = child.type === "setext_heading" && !/\n[ \t]*-[ \t]*$/.test(child.text.trimEnd());
+      const block = heading ? child.firstNamedChild : child;
+      if (block?.type !== "paragraph" && block?.type !== "setext_heading") continue;
+      const text = source.slice(block.startIndex, block.endIndex);
+      const lines = [...text.matchAll(/(?<=\n)([ \t]*)[^\s>].*/g)];
+      const levels = lines.length ? listLevels(item, source) : [];
+      let open = levels;
+      for (const line of lines) {
+        const at = block.startIndex + line.index;
+        const column = columns(line[1] ?? "");
+        if (/^[ \t]*(?:-|(?:[-+*]|\d{1,9}[.)])[ \t]+)$/.test(line[0])) {
+          const around = levels.filter((level) => level.content <= column);
+          exits.push({ at, text: reopen(around.slice(open.length)) });
+          open = around;
+        } else if (column <= (open.at(-1)?.column ?? -1)) {
+          exits.push({ at, text: "\n" });
+          open = open.filter((level) => level.content <= column);
+        }
+      }
+      const lastBreak = text.search(/\n[ \t]*$/);
+      const end = block.startIndex + lastBreak + 1;
+      const next = source.slice(end).search(/\S/);
+      if (open === levels || lastBreak === -1 || next === -1) continue;
+      const around = listLevels(root.descendantForIndex(end + next), source).filter((level) => level.start < end);
+      exits.push({ at: end, text: reopen(around.slice(open.length)) });
+    }
+  }
+  return exits.sort((a, b) => a.at - b.at);
+}
+
+/** Takes the text in the ranges `added` out of the rendered nodes again, and nodes made of nothing else. */
+function removeAdded(nodes: VNode[], added: { start: number; end: number }[]): VNode[] {
+  let offset = 0;
+  const visit = (siblings: VNode[]): VNode[] =>
+    siblings.flatMap((node): VNode[] => {
+      const start = offset;
+      if (typeof node !== "string") {
+        const children = visit(node.children);
+        return children.length || offset === start ? [{ ...node, children }] : [];
+      }
+      offset += node.length;
+      let text = "";
+      let kept = 0;
+      for (const range of added) {
+        if (range.end <= start || range.start >= offset) continue;
+        text += node.slice(kept, Math.max(range.start - start, 0));
+        kept = range.end - start;
+      }
+      text += node.slice(kept);
+      return text ? [text] : [];
+    });
+  return visit(nodes);
+}
+
 /** Creates an independent renderer (own parse state); used by the editor and link previews. */
 export async function createMarkdown() {
   const [blockLanguage, inlineLanguage] = await loadLanguages();
@@ -183,8 +270,11 @@ export async function createMarkdown() {
   const inlineParser = new Parser();
   blockParser.setLanguage(blockLanguage);
   inlineParser.setLanguage(inlineLanguage);
+  /** The document, as parsed in `documentTree`. */
+  let documentText = "";
+  let documentTree: Tree | null = null;
+  /** The text that is rendered: the document with the additions of listExits(). */
   let source = "";
-  let blockTree: Tree | null = null;
   let inlineTrees: Tree[] = [];
 
   /** Length of the line break that ends at `endIndex`: 0, 1 ("\n") or 2 ("\r\n"). */
@@ -202,16 +292,40 @@ export async function createMarkdown() {
     // ("- ", "- - ") is no complete line, and the parse error can take the whole document. Nodes
     // may end one past the source; every slice of it stops at its end.
     const terminated = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
-    if (blockTree && source !== nextSource) {
-      blockTree.edit(changedRange(terminated(source), terminated(nextSource)));
-      const edit = changedRange(source, nextSource);
+    const parseBlocks = (text: string, before: string, tree: Tree | null) => {
+      if (tree && text !== before) tree.edit(changedRange(terminated(before), terminated(text)));
+      const nextTree = blockParser.parse(terminated(text), tree);
+      if (!nextTree) throw new Error("Tree-sitter could not parse the Markdown blocks.");
+      tree?.delete();
+      return nextTree;
+    };
+    documentTree = parseBlocks(nextSource, documentText, documentTree);
+    documentText = nextSource;
+    const exits = listExits(documentTree.rootNode, documentText);
+    /** Where the additions are in `source`. */
+    const added: { start: number; end: number }[] = [];
+    let nextText = "";
+    let copied = 0;
+    for (const { at, text } of exits) {
+      nextText += documentText.slice(copied, at);
+      added.push({ start: nextText.length, end: nextText.length + text.length });
+      nextText += text;
+      copied = at;
+    }
+    nextText += documentText.slice(copied);
+    const blockTree = exits.length ? parseBlocks(nextText, documentText, documentTree.copy()) : documentTree;
+    /** Offset in `source` -> offset in the document. */
+    const documentOffset = (offset: number) =>
+      added.reduce((result, range) => (range.start < offset ? result - (range.end - range.start) : result), offset);
+    if (activeOffset !== undefined) {
+      const caret = activeOffset;
+      for (const { at, text } of exits) if (at <= caret) activeOffset += text.length;
+    }
+    if (source !== nextText) {
+      const edit = changedRange(source, nextText);
       for (const tree of inlineTrees) tree.edit(edit);
     }
-    source = nextSource;
-    const nextBlockTree = blockParser.parse(terminated(source), blockTree);
-    if (!nextBlockTree) throw new Error("Tree-sitter could not parse the Markdown blocks.");
-    blockTree?.delete();
-    blockTree = nextBlockTree;
+    source = nextText;
     const nextInlineTrees: Tree[] = [];
     /** Source before this offset is already rendered (by an HTML block, table or <details>). */
     let coveredUntil = 0;
@@ -383,7 +497,7 @@ export async function createMarkdown() {
 
           cells.push({
             type: "pipe_table_cell",
-            sourceRange: { start: cellStart, end: cellEnd },
+            sourceRange: { start: documentOffset(cellStart), end: documentOffset(cellEnd) },
             children: cellText.replace(/\u200B/g, "").trim() === ""
               ? []
               : linkBareUrls(inline(cellStart, cellEnd, [], cellEnd)),
@@ -410,7 +524,6 @@ export async function createMarkdown() {
      * Returns null to fall back to the plain HTML preview.
      */
     function renderDetails(start: number): { node: VNode; end: number } | null {
-      if (!blockTree) return null;
       const end = htmlEnd(source, start);
       if (end === null) return null;
       const whole = source.slice(start, end);
@@ -591,8 +704,8 @@ export async function createMarkdown() {
             kind: "table",
             rows,
             align,
-            start: node.startIndex,
-            end,
+            start: documentOffset(node.startIndex),
+            end: documentOffset(end),
           },
         };
       }
@@ -695,6 +808,19 @@ export async function createMarkdown() {
         ) {
           rendered.splice(0, 2, { ...first, children: [...first.children, second] });
         }
+        // The space behind a task box belongs to the box; "[ ] " without text yet is a box as well.
+        const box = rendered.findIndex((child) => typeof child !== "string" && child.type.startsWith("task_list_marker_"));
+        const task = rendered[box];
+        const space = rendered[box + 1];
+        const text = node.type === "list_item" ? node.namedChildren[1] : undefined;
+        const empty = text && /^(\[([ xX])\][ \t]+)(\r?\n)?$/.exec(source.slice(text.startIndex, text.endIndex));
+        if (typeof task === "object" && typeof space === "string" && !space.trim()) {
+          rendered.splice(box, 2, { ...task, children: [...task.children, space] });
+        } else if (empty?.[1]) {
+          const type = empty[2] === " " ? "task_list_marker_unchecked" : "task_list_marker_checked";
+          const at = rendered.findIndex((child) => typeof child !== "string" && child.type === "paragraph");
+          rendered.splice(at, 1, { type, children: [empty[1]] }, ...(empty[3] ? [empty[3]] : []));
+        }
 
         return {
           type: node.type,
@@ -736,6 +862,18 @@ export async function createMarkdown() {
         (activeLineEnd === -1 || node.startIndex < activeLineEnd)
       ) {
         return source.slice(node.startIndex, node.endIndex);
+      }
+      // "  - " of an indented list: the indentation is no part of the marker.
+      const indentation = node.type.startsWith("list_marker_") ? node.text.search(/\S/) : 0;
+      if (indentation > 0) {
+        const markerStart = node.startIndex + indentation;
+        return {
+          type: "fragment",
+          children: [
+            { type: "indent", children: [source.slice(node.startIndex, markerStart)] },
+            { type: node.type, children: [source.slice(markerStart, node.endIndex)] },
+          ],
+        };
       }
       if (marker)
         return {
@@ -838,6 +976,8 @@ export async function createMarkdown() {
     hoistContinuations(result);
     for (const tree of inlineTrees) tree.delete();
     inlineTrees = nextInlineTrees;
-    return result;
+    if (!exits.length) return result;
+    blockTree.delete();
+    return removeAdded(result, added);
   };
 }

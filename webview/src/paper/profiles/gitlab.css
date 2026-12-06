@@ -16,6 +16,8 @@
   --editor-border: transparent;
   --editor-radius: 0;
   --editor-padding: 0;
+  --list-indent: 2em;
+  --list-marker-align: right;
 
   --table-cell-padding: 8px 12px;
   --table-cell-border-width: 1px;
@@ -25,8 +27,7 @@
   --task-box-size: 13px;
   --task-box-border-width: 1px;
   --task-box-radius: 2px;
-  --task-box-margin: 0 0.25em 0.25em -1.5em;
-  --task-box-align: middle;
+  --task-box-margin: 0 7px 0 -20px;
 }
 
 /* No "page" around the document on the real site: fill the view with the paper color. */
@@ -186,8 +187,10 @@
 :root[data-profile="gitlab"] #editor [data-syntax="list"],
 :root[data-profile="gitlab"] #editor ul,
 :root[data-profile="gitlab"] #editor ol {
-  display: block;
   margin: 0 0 16px;
+}
+
+:root[data-profile="gitlab"] #editor :is(ul, ol) {
   padding-left: 2em;
 }
 
@@ -195,11 +198,6 @@
 :root[data-profile="gitlab"] #editor [data-syntax="list"] [data-syntax="list"],
 :root[data-profile="gitlab"] #editor :is(ul, ol) :is(ul, ol) {
   margin-bottom: 0;
-}
-
-/* "- - b" on the caret's line: the list's other items keep the list's indentation (syntax.css). */
-:root[data-profile="gitlab"] #editor [data-syntax^="list_marker_"][data-active] + [data-syntax="list"] > [data-syntax="list_item"]:not(:first-child) {
-  margin-left: 2em;
 }
 
 :root[data-profile="gitlab"] #editor [data-syntax="list_item"],
