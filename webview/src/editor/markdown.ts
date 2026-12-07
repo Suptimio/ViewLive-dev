@@ -176,6 +176,28 @@ function hoistContinuations(nodes: VNode[]): void {
   }
 }
 
+/**
+ * The indentation of an item's further lines as "indent" nodes. The parser only takes exactly the
+ * width of the marker for indentation: less ("  b" under "3. a") or what goes beyond it is text.
+ */
+function markIndentation(nodes: VNode[]): VNode[] {
+  let lineStart = false;
+  const visit = (siblings: VNode[]): VNode[] =>
+    siblings.flatMap((node): VNode[] => {
+      if (typeof node !== "string") {
+        if (node.type === "indent") return [node];
+        if (!node.preview) return [{ ...node, children: visit(node.children) }];
+        lineStart = false;
+        return [node];
+      }
+      const parts = node.split(lineStart ? /((?:^|(?<=\n))[ \t]+)/ : /((?<=\n)[ \t]+)/);
+      lineStart = node.endsWith("\n");
+      // Every second part is an indentation.
+      return parts.flatMap((part, index): VNode[] => (index % 2 ? [{ type: "indent", children: [part] }] : part ? [part] : []));
+    });
+  return visit(nodes);
+}
+
 /** Width of an indentation, a tab counting as four spaces. */
 const columns = (indentation: string) => indentation.replaceAll("\t", "    ").length;
 
@@ -833,16 +855,17 @@ export async function createMarkdown() {
         };
       }
       if (node.type === "inline" || node.type === "pipe_table_cell") {
+        const content = attachDefinitionColons(
+          linkBareUrls(
+            // Table cells (pipe_table_cell) keep "$...$" as text: they are edited inside the table.
+            node.type === "inline"
+              ? findMath(inline(node.startIndex, node.endIndex, node.namedChildren, source.length))
+              : inline(node.startIndex, node.endIndex, node.namedChildren, source.length),
+          ),
+        );
         return {
           type: node.type,
-          children: attachDefinitionColons(
-            linkBareUrls(
-              // Table cells (pipe_table_cell) keep "$...$" as text: they are edited inside the table.
-              node.type === "inline"
-                ? findMath(inline(node.startIndex, node.endIndex, node.namedChildren, source.length))
-                : inline(node.startIndex, node.endIndex, node.namedChildren, source.length),
-            ),
-          ),
+          children: node.parent?.parent?.type === "list_item" ? markIndentation(content) : content,
         };
       }
       const marker =
