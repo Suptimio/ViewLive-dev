@@ -1,35 +1,48 @@
-// Top bar: auto-hiding header with the theme switch, export and the styles menu toggle.
+// Toolbar above the paper, and the theme choice (VS Code / light / dark) in the Styles panel.
 import { getTheme, isThemeMode, onThemeChange, setTheme, type ThemeMode } from "../paper/theme";
 import { delays } from "../delays";
 import { query } from "./dom";
 
-export type Toolbar = { expand(): void };
+/** Pointer closer than this to the window's top edge (px): the toolbar appears. */
+const toolbarReach = 72;
 
-/** Collapses the bar when the pointer leaves it; `onThemeSelected` saves the chosen theme. */
-export function setupToolbar(hooks: { onThemeSelected(mode: ThemeMode): void }): Toolbar {
-  const toolbar = query<HTMLElement>(".toolbar");
-  const themeOptions = toolbar.querySelectorAll<HTMLButtonElement>(".theme-option");
-  let collapseTimer: number | undefined;
+/**
+ * Further down the document the toolbar is hidden. Coming near the window's top edge, leaving the window
+ * there and scrolling up show it for a moment; it stays while it is used (ui.css).
+ */
+export function setupToolbar(): void {
+  const page = document.documentElement;
+  let lastScroll = window.scrollY;
+  let hideTimer: number | undefined;
 
-  /** Shows the bar now. */
-  function expand(): void {
-    window.clearTimeout(collapseTimer);
-    collapseTimer = undefined;
-    toolbar.classList.remove("is-collapsed");
+  /** Shows the toolbar; `delays.toolbarHide` after the last reason it hides again. */
+  function show(): void {
+    page.classList.add("is-toolbar-shown");
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => page.classList.remove("is-toolbar-shown"), delays.toolbarHide);
   }
 
-  /** Collapses after a pause, unless the pointer or the focus is back in the bar. */
-  function collapseLater(): void {
-    window.clearTimeout(collapseTimer);
-    collapseTimer = window.setTimeout(() => {
-      if (!toolbar.matches(":hover, :focus-within")) toolbar.classList.add("is-collapsed");
-    }, delays.toolbarCollapse);
+  /** A pointer moving fast skips the top edge: its last position counts when it leaves the window, too. */
+  function showNear(event: MouseEvent): void {
+    if (event.clientY < toolbarReach) show();
   }
 
-  toolbar.addEventListener("mouseenter", expand);
-  toolbar.addEventListener("mouseleave", collapseLater);
-  toolbar.addEventListener("focusout", collapseLater);
-  collapseLater();
+  document.addEventListener("pointermove", showNear, { passive: true });
+  page.addEventListener("mouseleave", showNear);
+  const update = () => {
+    page.classList.toggle("is-scrolled", window.scrollY > 8);
+    if (window.scrollY < lastScroll) show();
+    lastScroll = window.scrollY;
+  };
+  document.addEventListener("scroll", update, { passive: true });
+  // Pressing a button keeps the caret in the editor.
+  query(".toolbar").addEventListener("pointerdown", (event) => event.preventDefault());
+  update();
+}
+
+/** `onSelected` saves the chosen theme. */
+export function setupThemeSwitch(onSelected: (mode: ThemeMode) => void): void {
+  const themeOptions = document.querySelectorAll<HTMLButtonElement>(".theme-option");
 
   /** Marks the button of the selected theme. */
   function updateThemeOptions(): void {
@@ -43,13 +56,11 @@ export function setupToolbar(hooks: { onThemeSelected(mode: ThemeMode): void }):
     option.addEventListener("click", () => {
       const mode = option.dataset.themeMode;
       if (!isThemeMode(mode)) return;
-      hooks.onThemeSelected(mode);
+      onSelected(mode);
       // The other tabs get the choice through the extension: this one waits about that long.
       window.setTimeout(() => setTheme(mode), delays.themeSync);
     });
   }
   onThemeChange(updateThemeOptions);
   updateThemeOptions();
-
-  return { expand };
 }

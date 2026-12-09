@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- The webview page (built by Vite into dist/webview). src/extension.ts adds the base URI, the
      Content Security Policy, script nonces and the saved preferences when it loads the page.
-     Layout: the top bar (theme, export, Styles panel) and the paper holding the editor. -->
+     Layout: the paper holding the editor, the toolbar above it (tools, export, styles) and the
+     panels its buttons open (ui/panel.ts). -->
 <html lang="en">
 
 <head>
@@ -11,91 +12,71 @@
 </head>
 
 <body>
-  <main>
-    <header class="toolbar">
-      <div class="app-title">ViewLive</div>
+  <header class="toolbar">
+    <div class="toolbar-row">
+      <button type="button" id="tool-panel-toggle" aria-expanded="false" aria-controls="tool-panel" data-icon="tools">Tools</button>
+      <button type="button" id="export" title="Save the rendered Markdown as PDF or HTML" data-icon="export">Export</button>
+      <button type="button" id="style-panel-toggle" aria-expanded="false" aria-controls="style-panel" data-icon="styles">Styles</button>
+    </div>
+  </header>
 
-      <div class="toolbar-actions">
-        <div class="theme-switch" role="group" aria-label="Theme">
-          <button type="button" class="theme-option" data-theme-mode="system" aria-pressed="true" title="Follow VS Code theme" aria-label="Follow VS Code theme" data-icon="theme-auto">
-          </button>
-          <button type="button" class="theme-option" data-theme-mode="light" aria-pressed="false" title="Light" aria-label="Light theme" data-icon="theme-light">
-          </button>
-          <button type="button" class="theme-option" data-theme-mode="dark" aria-pressed="false" title="Dark" aria-label="Dark theme" data-icon="theme-dark">
-          </button>
-        </div>
-        <span class="toolbar-separator" aria-hidden="true"></span>
-        <button type="button" id="export" class="toolbar-button" title="Save the rendered Markdown as PDF or HTML" data-icon="export">
-          <span>Export</span>
-        </button>
-        <div class="style-menu">
-          <button
-            type="button"
-            id="style-menu-toggle"
-            class="toolbar-button"
-            aria-label="Open style menu"
-            aria-expanded="false"
-            aria-controls="style-menu-panel"
-            title="Styles"
-            data-icon="styles"
-          >
-            <span>Styles</span>
-          </button>
-          <section id="style-menu-panel" class="style-menu-panel" aria-label="Styles" hidden>
-            <div class="style-menu-section">
-              <h2>CSS profile</h2>
-              <div class="profile-actions" role="group" aria-label="CSS profile">
-                <button type="button" class="profile-button" data-profile="basic" aria-pressed="true">
-                  Basic
-                </button>
-                <button type="button" class="profile-button" data-profile="github" aria-pressed="false">
-                  GitHub-like
-                </button>
-                <button type="button" class="profile-button" data-profile="gitlab" aria-pressed="false">
-                  GitLab-like
-                </button>
-                <button type="button" class="profile-button" data-profile="vscode" aria-pressed="false">
-                  VS Code-like
-                </button>
-              </div>
-            </div>
+  <aside id="tool-panel" class="panel" aria-label="Tools" hidden>
+    <header>
+      <h2>Tools</h2>
+      <button type="button" class="panel-pin" data-icon="pin"></button>
+    </header>
+    <!-- Filled by ui/tool-menu.ts. -->
+    <div id="tool-panel-items"></div>
+  </aside>
 
-            <div class="css-preview-container">
-              <h3>Live preview</h3>
-              <!-- allow-same-origin: VS Code does not paint a fully sandboxed iframe here.
-                   Scripts stay blocked (no allow-scripts). -->
-              <iframe
-                id="custom-css-preview"
-                title="Live preview of selected CSS profile"
-                sandbox="allow-same-origin"
-              ></iframe>
-            </div>
-
-            <div class="style-menu-section">
-              <div class="custom-css-header">
-                <div>
-                  <h2>Custom CSS</h2>
-                  <p>Apply custom CSS temporarily. Choose a profile or restore the preset to return.</p>
-                </div>
-                <div class="custom-css-actions">
-                  <input id="custom-css-file" type="file" accept=".css,text/css" hidden />
-                  <button type="button" id="import-css">Import your own CSS</button>
-                  <button type="button" id="load-css-example">Load Basic CSS</button>
-                  <button type="button" id="export-css-template">Export CSS template</button>
-                  <button type="button" id="apply-custom-css" aria-pressed="false">Apply to paper</button>
-                </div>
-              </div>
-              <div class="custom-css-workbench">
-                <label class="css-editor-label" for="custom-css-editor">CSS editor</label>
-                <textarea id="custom-css-editor" spellcheck="false" aria-label="Custom CSS"></textarea>
-              </div>
-              <p id="custom-css-status" role="status" aria-live="polite"></p>
-            </div>
-          </section>
-        </div>
-      </div>
+  <aside id="style-panel" class="panel" aria-label="Styles" hidden>
+    <header>
+      <h2>Styles</h2>
+      <button type="button" class="panel-pin" data-icon="pin"></button>
     </header>
 
+    <div class="theme-switch" role="group" aria-label="Theme">
+      <button type="button" class="theme-option" data-theme-mode="system" aria-pressed="true" title="Follow the VS Code theme" data-icon="theme-auto">Auto</button>
+      <button type="button" class="theme-option" data-theme-mode="light" aria-pressed="false" data-icon="theme-light">Light</button>
+      <button type="button" class="theme-option" data-theme-mode="dark" aria-pressed="false" data-icon="theme-dark">Dark</button>
+    </div>
+
+    <!-- ui/style-menu.ts puts a miniature of the profile's paper into .profile-preview. -->
+    <div class="profile-actions" role="group" aria-label="CSS profile">
+      <button type="button" class="profile-button" data-profile="basic" aria-pressed="true">
+        <span class="profile-preview"></span>
+        Basic
+      </button>
+      <button type="button" class="profile-button" data-profile="github" aria-pressed="false">
+        <span class="profile-preview"></span>
+        GitHub-like
+      </button>
+      <button type="button" class="profile-button" data-profile="gitlab" aria-pressed="false">
+        <span class="profile-preview"></span>
+        GitLab-like
+      </button>
+      <button type="button" class="profile-button" data-profile="vscode" aria-pressed="false">
+        <span class="profile-preview"></span>
+        VS Code-like
+      </button>
+    </div>
+
+    <details id="custom-css" class="custom-css">
+      <summary data-icon="chevron">Custom CSS</summary>
+      <textarea id="custom-css-editor" spellcheck="false" aria-label="Custom CSS"></textarea>
+      <p id="custom-css-status" role="status" aria-live="polite"></p>
+      <div class="custom-css-actions">
+        <input id="custom-css-file" type="file" accept=".css,text/css" hidden />
+        <button type="button" id="import-css" title="Load a .css file into the editor">Import</button>
+        <button type="button" id="load-css-example" title="Load the CSS of the Basic profile into the editor">Load Basic</button>
+        <!-- Has no function yet. -->
+        <button type="button" id="export-css-template" hidden>Export template</button>
+        <button type="button" id="apply-custom-css" aria-pressed="false">Apply to paper</button>
+      </div>
+    </details>
+  </aside>
+
+  <main>
     <section class="paper" id="paper" data-theme="light">
       <div id="editor" role="textbox" aria-label="Markdown editor" aria-multiline="true" spellcheck="false">
       </div>

@@ -19,13 +19,13 @@ export type EditorAction = {
   /** Menu section the action is listed under, e.g. "Insert" or "List". */
   group: string;
   label: string;
-  /** Tiny example of the result, shown next to the label in the menu tooltip. */
+  /** Tiny example of the result, shown as its tooltip. */
   hint: string;
   /** Inline SVG markup (24x24 viewBox, stroke = currentColor). */
   icon: string;
   /** Why the action is unavailable right now; shown instead of the hint. */
   disabledReason?: string;
-  /** Whether the action can run at the caret; checked when the menu opens, is hovered or focused. Missing: always enabled. */
+  /** Whether the action can run at the caret; checked whenever the caret moves. Missing: always enabled. */
   isEnabled?(editor: EditorContext): boolean;
   /** Runs the action (a click on its menu button). */
   run(editor: EditorContext): void;

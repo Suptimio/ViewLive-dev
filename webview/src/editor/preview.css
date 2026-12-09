@@ -1,5 +1,5 @@
 /* Inside the shadow root of every preview (editor/preview.ts): hidden source, image, HTML,
-   math and table previews with their +/- buttons, alignment and sort bars. */
+   math and table previews with their tools. */
 .source {
 	position: absolute;
 	font-size: 0;
@@ -38,10 +38,10 @@
 	width: 24px;
 	height: 24px;
 	padding: 0;
-	border: 1px solid var(--border);
-	border-radius: 3px;
-	background: var(--surface);
-	color: var(--foreground);
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	background: var(--ui-surface);
+	color: var(--ui-foreground);
 	font: inherit;
 	font-size: 12px;
 	line-height: 1.4;
@@ -135,7 +135,7 @@ table {
 	display: inline-block;
 	max-width: 100%;
 	padding: 8px;
-	/* The padding counts into max-width, so the +/- buttons in the corners stay on the paper. */
+	/* The padding counts into max-width, so the bars beside the table stay on the paper. */
 	box-sizing: border-box;
 }
 /* Too wide for the paper (fitTable in preview.ts): the table fills the paper's width,
@@ -205,15 +205,6 @@ td[contenteditable="true"]:focus,
 th[contenteditable="true"]:focus {
 	box-shadow: inset 0 0 0 2px var(--accent);
 }
-/* The cell being edited shows its Markdown markers ("**", "[", "](url)"), like the active line. */
-td:focus [data-syntax="marker"],
-th:focus [data-syntax="marker"] {
-	font-size: inherit;
-	opacity: 1;
-	color: var(--marker);
-	font-weight: 400;
-	text-decoration: none;
-}
 /* Ctrl/Cmd held (editor/links.ts): links in cells are clickable, like in the text. */
 :host-context(#editor.is-link-mode) [data-syntax="inline_link"][data-href] {
 	cursor: pointer;
@@ -221,178 +212,128 @@ th:focus [data-syntax="marker"] {
 th {
 	background: var(--table-header-background, var(--surface));
 }
-.table-add-column,
-.table-add-row,
-.table-remove-column,
-.table-remove-row {
-	position: absolute;
-	z-index: 1;
-	display: grid;
-	width: 24px;
-	height: 24px;
-	padding: 0;
-	place-items: center;
-	border: 1px solid var(--border);
-	border-radius: 50%;
-	background: var(--surface);
-	color: var(--foreground);
-	font: inherit;
-	line-height: 1;
-	cursor: pointer;
-	/* Shown with the hover bars (below), they close together. */
-	opacity: 0;
-}
-.table-wrapper:hover > :is(.table-add-column, .table-add-row, .table-remove-column, .table-remove-row),
-.table-wrapper.is-lingering > :is(.table-add-column, .table-add-row, .table-remove-column, .table-remove-row) {
-	opacity: 1;
-}
-.table-add-column {
-	top: 0;
-	right: 0;
-}
-.table-remove-column {
-	top: 0;
-	left: 0;
-}
-.table-add-row {
-	right: 0;
-	bottom: 0;
-}
-.table-remove-row {
-	bottom: 0;
-	left: 0;
-}
-
 /*
- * Hover bars around a table (preview.ts): column alignment above, sorting on the left.
+ * Tools around a table (preview.ts), shown while the pointer is on it: the alignment of every
+ * column above, sorting on the left, +/- for columns in the middle of the right side, for rows in the middle below.
  * Absolutely placed in the gaps around the table, so nothing moves when they appear.
  */
 :host([data-preview="table"]) .preview {
 	/* Paint containment would clip the bars outside the table. */
 	contain: layout style;
 }
-.table-align-bar,
-.table-sort-bar {
+.table-bar {
 	position: absolute;
 	z-index: 2;
+	display: flex;
+	box-sizing: border-box;
+	padding: 1px;
+	border: 1px solid var(--ui-border);
+	border-radius: var(--ui-radius);
+	background: var(--ui-surface);
+	box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
 	/* Not visibility: an invisible bar must still take the hover, also right after an edit
 	   re-rendered it under the pointer. Its buttons only click while it is shown. */
 	opacity: 0;
+	transition: opacity 140ms var(--ui-ease);
 }
-.table-align-bar *,
-.table-sort-bar * {
+.table-bar * {
 	pointer-events: none;
 }
-/* One state for both bars and the menu, so they always close together. */
-.table-wrapper:hover > .table-align-bar,
-.table-wrapper:hover > .table-sort-bar,
-.table-wrapper.is-lingering > .table-align-bar,
-.table-wrapper.is-lingering > .table-sort-bar {
+.table-wrapper:is(:hover, .is-lingering, :has(.table-bar :focus-visible)) > .table-bar {
 	opacity: 1;
 }
-.table-wrapper:hover > .table-align-bar *,
-.table-wrapper:hover > .table-sort-bar *,
-.table-wrapper.is-lingering > .table-align-bar *,
-.table-wrapper.is-lingering > .table-sort-bar * {
+.table-wrapper:is(:hover, .is-lingering, :has(.table-bar :focus-visible)) > .table-bar * {
 	pointer-events: auto;
 }
-.table-align-bar {
-	/* Position, width and height set in preview.ts: over the columns, as high as the sort bar is wide. */
-	height: 22px;
-	overflow: hidden;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	box-sizing: border-box;
-	background: var(--surface);
-}
-.table-sort-toggle,
-.table-sort-menu button {
-	border: 1px solid var(--border);
-	background: var(--surface);
-	color: var(--muted);
-	font: inherit;
-	cursor: pointer;
-}
-.table-align-bar .table-align {
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	overflow: hidden;
-	padding: 0 6px;
+.table-bar button {
+	display: grid;
+	flex: 1;
+	place-items: center;
+	min-width: 0;
+	padding: 0;
 	border: 0;
+	border-radius: calc(var(--ui-radius) - 2px);
 	background: transparent;
-	color: var(--muted);
-	font: inherit;
-	font-size: 12px;
+	color: var(--ui-muted);
 	cursor: pointer;
-	line-height: 1;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+	transition: color 140ms var(--ui-ease), background-color 140ms var(--ui-ease);
 }
-/* Thin divider between the column segments. */
-.table-align-bar .table-align + .table-align {
-	border-left: 1px solid var(--border);
+.table-bar button:hover {
+	background: var(--ui-hover);
+	color: var(--ui-foreground);
 }
-.table-align-bar .table-align:hover {
-	color: var(--foreground);
+.table-bar button:focus-visible {
+	outline: 2px solid var(--ui-accent);
+	outline-offset: -1px;
 }
-/* Stays marked after a click, while clicking through left -> center -> right. */
-.table-align-bar .table-align:focus {
-	background: color-mix(in srgb, var(--accent) 18%, transparent);
-	color: var(--foreground);
-	outline: none;
-}
-.table-sort-toggle:hover,
-.table-sort-menu button:hover {
-	border-color: var(--accent);
-	color: var(--foreground);
-}
-.table-sort-bar {
-	top: 8px;
-	right: 100%;
-	bottom: 8px;
-	padding-right: 2px;
-	box-sizing: border-box;
-}
-.table-sort-toggle {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 100%;
-	height: 100%;
-	padding: 4px 0;
-	box-sizing: border-box;
-	border-radius: 999px;
-}
-.table-sort-toggle svg {
-	flex: none;
+.table-bar svg {
 	width: 16px;
 	height: 16px;
 	fill: none;
 	stroke: currentColor;
-	stroke-width: 1.6;
+	stroke-width: 1.5;
 	stroke-linecap: round;
 	stroke-linejoin: round;
 }
-.table-sort-toggle svg text {
-	fill: currentColor;
-	stroke: none;
+/* As high as the table (the wrapper's padding is 8px), as wide as the alignment bar is high. */
+.table-sort-bar {
+	top: 8px;
+	bottom: 8px;
+	left: -20px;
+	width: 24px;
 }
-/* One bubble, everything in view: "Sort by [column ▾] [order ▾] [Sort]" (preview.ts). */
+.table-sort-bar button[aria-expanded="true"] {
+	background: var(--ui-hover);
+	color: var(--ui-foreground);
+}
+/* Position and width set in preview.ts: one segment over each column. */
+.table-align-bar {
+	height: 24px;
+	overflow: hidden;
+}
+.table-bar.table-align-bar button {
+	position: absolute;
+	top: 1px;
+	bottom: 1px;
+	display: flex;
+	/* In a narrow column the word wraps out of sight and the icon stays. */
+	flex-wrap: wrap;
+	justify-content: center;
+	column-gap: 6px;
+	box-sizing: border-box;
+	overflow: hidden;
+	padding: 0 4px;
+	font: 12px/20px var(--ui-font);
+}
+.table-align-bar svg {
+	height: 20px;
+}
+/* Thin divider between the segments. */
+.table-bar.table-align-bar button + button::before {
+	position: absolute;
+	inset: 4px auto 4px 0;
+	width: 1px;
+	background: var(--ui-border);
+	content: "";
+}
+/* Everything in view: "Sort by [column] [order] [Sort]" (preview.ts), over the alignment bar. */
 .table-sort-menu {
 	position: absolute;
-	top: 0;
-	left: calc(100% + 4px);
+	top: -24px;
+	left: 10px;
+	z-index: 3;
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	padding: 2px 2px 2px 10px;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: var(--surface);
-	box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
-	font-size: 12px;
-	line-height: 1;
+	height: 32px;
+	padding: 0 3px 0 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--ui-border);
+	border-radius: 10px;
+	background: var(--ui-surface);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+	color: var(--ui-foreground);
+	font: 12px/16px var(--ui-font);
 	white-space: nowrap;
 }
 .table-sort-menu[hidden] {
@@ -400,54 +341,74 @@ th {
 }
 .table-sort-title {
 	margin-right: 2px;
-	color: var(--muted);
+	color: var(--ui-muted);
 }
 .table-sort-select {
 	position: relative;
 	display: inline-flex;
 }
-/* The "▾" that marks a field as a dropdown. */
+/* The arrow that marks a field as a dropdown. */
 .table-sort-select::after {
 	position: absolute;
 	top: 50%;
-	right: 8px;
-	color: var(--muted);
-	content: "▾";
+	right: 9px;
+	width: 4px;
+	height: 4px;
+	border: solid var(--ui-muted);
+	border-width: 0 1.5px 1.5px 0;
+	content: "";
 	pointer-events: none;
-	transform: translateY(-50%);
+	transform: translateY(-75%) rotate(45deg);
 }
-.table-sort-select select {
-	padding: 5px 22px 5px 8px;
+.table-sort-select select,
+.table-sort-apply {
+	height: 24px;
 	border: 0;
-	border-radius: 999px;
-	appearance: none;
+	border-radius: 6px;
 	background: transparent;
-	color: var(--foreground);
+	color: var(--ui-foreground);
 	font: inherit;
-	font-weight: 600;
 	cursor: pointer;
 }
+.table-sort-select select {
+	max-width: 140px;
+	padding: 0 22px 0 8px;
+	appearance: none;
+	text-overflow: ellipsis;
+}
 .table-sort-select option {
-	background: var(--surface);
-	color: var(--foreground);
-	font-weight: 400;
+	background: var(--ui-surface);
+	color: var(--ui-foreground);
 }
-.table-sort-select select:hover,
-.table-sort-select select:focus {
-	background: color-mix(in srgb, var(--accent) 14%, transparent);
-	outline: none;
+.table-sort-select select:hover {
+	background: var(--ui-hover);
 }
-.table-sort-menu .table-sort-apply {
-	padding: 5px 12px;
-	border-color: transparent;
-	border-radius: 999px;
-	background: var(--accent);
-	color: var(--background);
-	font-weight: 600;
+.table-sort-apply {
+	margin-left: 4px;
+	padding: 0 12px;
+	background: var(--ui-foreground);
+	color: var(--ui-surface);
 }
-.table-sort-menu .table-sort-apply:hover,
-.table-sort-menu .table-sort-apply:focus {
-	border-color: var(--foreground);
-	color: var(--background);
-	outline: none;
+.table-sort-apply:hover {
+	background: color-mix(in srgb, var(--ui-foreground) 86%, var(--ui-surface));
+}
+.table-sort-menu :focus-visible {
+	outline: 2px solid var(--ui-accent);
+	outline-offset: -1px;
+}
+/* 18px beside the wrapper: 2px next to the table, and still on the paper in a narrow window. */
+.table-column-bar {
+	top: 50%;
+	right: -18px;
+	flex-direction: column;
+	width: 24px;
+	height: 52px;
+	transform: translateY(-50%);
+}
+.table-row-bar {
+	bottom: -18px;
+	left: 50%;
+	width: 52px;
+	height: 24px;
+	transform: translateX(-50%);
 }

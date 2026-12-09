@@ -6,10 +6,14 @@ import previewStyle from "./preview.css?inline";
 import type { ListSortMode } from "../actions/list";
 import type { TableAlign, TableEdit } from "../actions/table";
 import { delays } from "../delays";
-import { icons } from "../icons";
+import { icons, type IconName } from "../icons";
 import { mathStyle, renderMath } from "./math";
 import { mermaidStyle, renderMermaid } from "./mermaid";
+import { restoreSelection, sourceOffset } from "./selection";
 import type { VNode } from "./vdom";
+
+/** patch() of vdom.ts. */
+type Patch = (parent: HTMLElement, children: VNode[]) => void;
 
 /** What markdown.ts / math.ts attach to a VNode to be drawn instead of its text. */
 export type Preview =
@@ -25,22 +29,25 @@ export type Preview =
     end: number;
   };
 
-/** Span -> its preview as JSON: an unchanged preview is not built again on re-render. */
+/** Span (or table cell) -> its content as JSON: an unchanged preview is not built again on re-render. */
 const previews = new WeakMap<HTMLElement, string>();
 /** A word this long (a URL, a compound) may break in a table that has to fill the paper. */
 const longWord = /\S{20,}/;
-/** Table -> the observer fitting it into the paper width (replaced when the table re-renders). */
-const tableFits = new WeakMap<HTMLElement, ResizeObserver>();
+/** Table -> its columns, alignment and rows as JSON: while they stay, only changed cells are drawn again. */
+const tableShapes = new WeakMap<HTMLElement, string>();
+/** Table -> what fits it into the paper width (replaced when the table is built again). */
+const tableFits = new WeakMap<HTMLElement, { fit: () => void; resize: ResizeObserver }>();
 /** Table whose alignment button was just clicked -> its column (focused again after re-render). */
 const focusedAlign = new WeakMap<HTMLElement, number>();
 
-const alignLabels: Record<TableAlign, string> = { left: "⇤ left", center: "↔ center", right: "right ⇥" };
+/** Height of the bars above a table (.table-bar in preview.css). */
+const tableBarHeight = 24;
 const nextAlign: Record<TableAlign, TableAlign> = { left: "center", center: "right", right: "left" };
 /** Sort orders offered for a column, by what its cells hold. */
 const sortOrders = {
   number: [
-    { mode: "numerical", label: "ascending 1 → 9" },
-    { mode: "numerical-reverse", label: "descending 9 → 1" },
+    { mode: "numerical", label: "1 → 9" },
+    { mode: "numerical-reverse", label: "9 → 1" },
   ],
   text: [
     { mode: "alphabetical", label: "A → Z" },
@@ -75,6 +82,58 @@ function keepsClick(event: Event, host: HTMLElement): boolean {
   return false;
 }
 
+/** Shows the Markdown markers and preview sources in `cell` while it is edited, like on the active line. */
+function revealCell(cell: HTMLElement, active: boolean): void {
+  for (const element of cell.querySelectorAll('[data-syntax="marker"], [data-preview]')) {
+    element.toggleAttribute("data-active", active);
+  }
+}
+
+/** Draws `children` in `cell`. The cell being typed in keeps its caret and the spaces around its text. */
+function fillCell(root: ShadowRoot, cell: HTMLElement, children: VNode[], patch: Patch): void {
+  const focused = root.activeElement === cell;
+  const typed = plainText(cell);
+  // Chromium only tells the caret inside a shadow root through the root itself.
+  const selection = focused ? (root as ShadowRoot & { getSelection(): Selection | null }).getSelection() : null;
+  let caret: number | undefined;
+  if (selection?.focusNode && cell.contains(selection.focusNode)) {
+    const offset = sourceOffset(cell, selection.focusNode, selection.focusOffset);
+    caret = escapePipes((cell.textContent ?? "").slice(0, offset)).length;
+  }
+  // Emptied first: the browser's own editing can leave styled elements behind.
+  cell.replaceChildren();
+  patch(cell, children);
+  trimCellPadding(cell);
+  if (!focused) return;
+  if (typed.trim() === plainText(cell)) {
+    const text = typed.trimStart();
+    cell.prepend(typed.slice(0, typed.length - text.length));
+    cell.append(text.slice(text.trimEnd().length));
+  }
+  revealCell(cell, true);
+  if (caret !== undefined) restoreSelection(cell, { anchor: caret, focus: caret });
+}
+
+/** Writes the source range of every cell of the table in `root` and draws the cells that changed. */
+function updateCells(root: ShadowRoot, rows: VNode[], patch: Patch): void {
+  const cells = root.querySelectorAll<HTMLElement>("th, td");
+  let index = 0;
+  for (const row of rows) {
+    if (typeof row === "string" || (row.type !== "pipe_table_header" && row.type !== "pipe_table_row")) continue;
+    for (const cell of row.children) {
+      if (typeof cell === "string" || cell.type !== "pipe_table_cell") continue;
+      const td = cells[index++];
+      if (!td || !cell.sourceRange) continue;
+      td.dataset.sourceStart = String(cell.sourceRange.start);
+      td.dataset.sourceEnd = String(cell.sourceRange.end);
+      const key = JSON.stringify(cell.children);
+      if (previews.get(td) === key) continue;
+      previews.set(td, key);
+      fillCell(root, td, cell.children, patch);
+    }
+  }
+}
+
 /**
  * Shows `preview` on `host` (vdom.ts calls this for every span), or removes an old one when
  * `preview` is undefined. `patch` renders the Markdown inside table cells.
@@ -82,7 +141,7 @@ function keepsClick(event: Event, host: HTMLElement): boolean {
 export function patchPreview(
   host: HTMLElement,
   preview: Preview | undefined,
-  patch: (parent: HTMLElement, children: VNode[]) => void,
+  patch: Patch,
 ) {
   if (!preview) {
     if (!previews.has(host)) return;
@@ -91,9 +150,13 @@ export function patchPreview(
     delete host.dataset.sourceStart;
     delete host.dataset.sourceEnd;
     previews.delete(host);
+    tableShapes.delete(host);
     return;
   }
-  const key = JSON.stringify(preview);
+  // Without the source offsets: typing above a table moves it, but doesn't change it.
+  const key = JSON.stringify(preview, (name, value: unknown) =>
+    preview.kind === "table" && (name === "sourceRange" || name === "start" || name === "end") ? undefined : value,
+  );
   host.dataset.preview = preview.kind;
   if (preview.kind === "table") {
     host.dataset.sourceStart = String(preview.start);
@@ -102,7 +165,19 @@ export function patchPreview(
     delete host.dataset.sourceStart;
     delete host.dataset.sourceEnd;
   }
-  if (previews.get(host) === key) return;
+  const shape =
+    preview.kind === "table"
+      ? JSON.stringify([preview.align, preview.rows.map((row) => typeof row !== "string" && row.children.length)])
+      : "";
+  const unchanged = previews.get(host) === key;
+  if (preview.kind === "table" && host.shadowRoot && tableShapes.get(host) === shape) {
+    updateCells(host.shadowRoot, preview.rows, patch);
+    if (!unchanged) tableFits.get(host)?.fit();
+    previews.set(host, key);
+    return;
+  }
+  if (unchanged) return;
+  tableShapes.set(host, shape);
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   if (!host.shadowRoot?.childNodes.length) {
     // On mousedown, not click: the browser's own caret placement (and the re-render it causes)
@@ -124,6 +199,8 @@ export function patchPreview(
     // Input inside the preview (table cells) is not the editor's: it must not reach its handlers.
     for (const type of ["beforeinput", "input", "keydown", "paste", "compositionend", "drop"]) {
       root.addEventListener(type, (event) => {
+        // Undo and redo are VS Code's, as in the text: the browser's own can't follow the drawn cells.
+        if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) return;
         if (event.target instanceof Node && root.contains(event.target)) event.stopPropagation();
       });
     }
@@ -220,21 +297,18 @@ export function patchPreview(
         if (typeof cell === "string" || cell.type !== "pipe_table_cell") continue;
         const td = document.createElement(row.type === "pipe_table_header" ? "th" : "td");
         td.style.textAlign = preview.align[index++] ?? "left";
-        const range = cell.sourceRange;
-        if (range) {
-          td.dataset.sourceStart = String(range.start);
-          td.dataset.sourceEnd = String(range.end);
-        }
         td.contentEditable = "true";
         td.spellcheck = false;
         td.addEventListener("focus", () => {
+          revealCell(td, true);
           host.dispatchEvent(new CustomEvent("table-cell-focus", { bubbles: true, composed: true }));
         });
         td.addEventListener("blur", (event) => {
+          revealCell(td, false);
           if (event.relatedTarget instanceof Node && table.contains(event.relatedTarget)) return;
           host.dispatchEvent(new CustomEvent("table-cell-blur", { bubbles: true, composed: true }));
         });
-        td.addEventListener("input", () => {
+        const sendInput = () => {
           const start = Number(td.dataset.sourceStart);
           const end = Number(td.dataset.sourceEnd);
           host.dispatchEvent(
@@ -244,7 +318,12 @@ export function patchPreview(
               detail: { start, end, text: plainText(td) },
             }),
           );
+        };
+        // While an accent or an IME word is being composed the cell must not be drawn again.
+        td.addEventListener("input", (event) => {
+          if (!(event instanceof InputEvent && event.isComposing)) sendInput();
         });
+        td.addEventListener("compositionend", sendInput);
         td.addEventListener("beforeinput", (event) => {
           if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
             event.preventDefault();
@@ -258,115 +337,69 @@ export function patchPreview(
           const next = cells[current + (event.shiftKey ? -1 : 1)];
           next?.focus();
         });
-        patch(td, cell.children);
-        trimCellPadding(td);
         tr.append(td);
       }
       table.append(tr);
     }
-    const addColumn = document.createElement("button");
-    addColumn.type = "button";
-    addColumn.className = "table-add-column";
-    addColumn.textContent = "+";
-    addColumn.setAttribute("aria-label", "Add table column");
-    addColumn.title = "Add column";
-    addColumn.addEventListener("click", () => {
-      host.dispatchEvent(
-        new CustomEvent("table-resize", {
-          bubbles: true,
-          composed: true,
-          detail: { action: "column" },
-        }),
-      );
-    });
-    const removeColumn = document.createElement("button");
-    removeColumn.type = "button";
-    removeColumn.className = "table-remove-column";
-    removeColumn.textContent = "-";
-    removeColumn.setAttribute("aria-label", "Remove table column");
-    removeColumn.title = "Remove column";
-    removeColumn.addEventListener("click", () => {
-      host.dispatchEvent(
-        new CustomEvent("table-resize", {
-          bubbles: true,
-          composed: true,
-          detail: { action: "remove-column" },
-        }),
-      );
-    });
-    const addRow = document.createElement("button");
-    addRow.type = "button";
-    addRow.className = "table-add-row";
-    addRow.textContent = "+";
-    addRow.setAttribute("aria-label", "Add table row");
-    addRow.title = "Add row";
-    addRow.addEventListener("click", () => {
-      host.dispatchEvent(
-        new CustomEvent("table-resize", {
-          bubbles: true,
-          composed: true,
-          detail: { action: "row" },
-        }),
-      );
-    });
-    const removeRow = document.createElement("button");
-    removeRow.type = "button";
-    removeRow.className = "table-remove-row";
-    removeRow.textContent = "-";
-    removeRow.setAttribute("aria-label", "Remove table row");
-    removeRow.title = "Remove row";
-    removeRow.addEventListener("click", () => {
-      host.dispatchEvent(
-        new CustomEvent("table-resize", {
-          bubbles: true,
-          composed: true,
-          detail: { action: "remove-row" },
-        }),
-      );
-    });
     const headerCells = [...(table.rows[0]?.cells ?? [])];
     // Asks the editor to change the table's source.
     const edit = (detail: TableEdit) =>
       host.dispatchEvent(new CustomEvent("table-resize", { bubbles: true, composed: true, detail }));
 
-    // Above the table, one toggle per column: left -> center -> right. One bubble per band of
+    // A bar beside the table; `name` is its CSS class.
+    const tableBar = (name: string) => {
+      const bar = document.createElement("span");
+      bar.className = `table-bar ${name}`;
+      wrapper.append(bar);
+      return bar;
+    };
+    const barButton = (icon: IconName, label: string, onClick: () => void) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.innerHTML = icons[icon];
+      button.addEventListener("click", onClick);
+      return button;
+    };
+    tableBar("table-column-bar").append(
+      barButton("add", "Add column", () => edit({ action: "column" })),
+      barButton("remove", "Remove column", () => edit({ action: "remove-column" })),
+    );
+    tableBar("table-row-bar").append(
+      barButton("add", "Add row", () => edit({ action: "row" })),
+      barButton("remove", "Remove row", () => edit({ action: "remove-row" })),
+    );
+
+    // Above the table, one toggle per column: left -> center -> right. One bar per band of
     // columns (a table too wide for the paper continues below, see fitTable).
     const alignBars: HTMLElement[] = [];
-    // One more (empty) alignment bubble.
+    // One more (empty) alignment bar.
     const alignBar = () => {
-      const bar = document.createElement("span");
-      bar.className = "table-align-bar";
-      wrapper.append(bar);
+      const bar = tableBar("table-align-bar");
       alignBars.push(bar);
       return bar;
     };
     const firstAlignBar = alignBar();
     const alignButtons = headerCells.map((_, column) => {
       const align = preview.align[column] ?? "left";
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "table-align";
-      button.textContent = alignLabels[align];
-      button.title = "Column alignment (click to change)";
-      button.addEventListener("click", () => {
+      const button = barButton(`align-${align}`, `Column alignment: ${align} (click to change)`, () => {
         // The edit re-renders the table: the new button of this column takes the focus back.
         focusedAlign.set(host, column);
         edit({ action: "align", column, align: nextAlign[align] });
       });
+      const label = document.createElement("span");
+      label.textContent = align;
+      button.append(label);
       firstAlignBar.append(button);
       return button;
     });
 
-    // Left of the table: sort the rows by a column.
-    const sortBar = document.createElement("span");
-    sortBar.className = "table-sort-bar";
-    const sortToggle = document.createElement("button");
-    sortToggle.type = "button";
-    sortToggle.className = "table-sort-toggle";
-    sortToggle.title = "Sort rows";
-    sortToggle.setAttribute("aria-label", "Sort rows");
-    sortToggle.innerHTML = icons["sort-az"];
-    // One bubble with everything in view: "Sort by [column ▾] [order ▾] [Sort]". The orders
+    // Left of the table, as high as it: sort the rows by a column.
+    const sortToggle = barButton("sort-az", "Sort rows", () => setSortMenu(sortMenu.hidden === true));
+    sortToggle.setAttribute("aria-expanded", "false");
+    tableBar("table-sort-bar").append(sortToggle);
+    // One menu with everything in view: "Sort by [column ▾] [order ▾] [Sort]". The orders
     // offered follow the column's content (numbers: ascending/descending, text: A-Z/Z-A).
     const sortMenu = document.createElement("span");
     sortMenu.className = "table-sort-menu";
@@ -392,9 +425,6 @@ export function patchPreview(
     title.className = "table-sort-title";
     title.textContent = "Sort by";
     const columnChoice = dropdown("Column");
-    columnChoice.select.append(
-      ...headerCells.map((cell, column) => new Option(plainText(cell).trim() || `column ${column + 1}`, String(column))),
-    );
     const orderChoice = dropdown("Order");
     // Offers the orders that fit the chosen column.
     const fillOrders = () => {
@@ -421,7 +451,13 @@ export function patchPreview(
     // Opens the sort menu (filled, column field focused) or closes it.
     const setSortMenu = (open: boolean) => {
       sortMenu.hidden = !open;
+      sortToggle.setAttribute("aria-expanded", String(open));
       if (open) {
+        const column = Math.max(0, columnChoice.select.selectedIndex);
+        columnChoice.select.replaceChildren(
+          ...headerCells.map((cell, index) => new Option(plainText(cell).trim() || `column ${index + 1}`, String(index))),
+        );
+        columnChoice.select.selectedIndex = column;
         fillOrders();
         columnChoice.select.focus({ preventScroll: true });
       }
@@ -437,24 +473,13 @@ export function patchPreview(
       }
       event.preventDefault();
     });
-    sortToggle.addEventListener("click", () => setSortMenu(sortMenu.hidden === true));
-    sortBar.append(sortToggle, sortMenu);
 
     // The bars float in the gaps around the table (nothing moves); sized once laid out (also after
     // an edit re-renders the table under the pointer) and again when the pointer comes.
-    // Not wider than the room left of the table: it must stay on the paper. The top bar is as
-    // high as the left one is wide.
-    const barSize = () => {
-      const paperLeft = host.closest(".paper")?.getBoundingClientRect().left ?? 0;
-      return Math.max(0, Math.min(28, wrapper.getBoundingClientRect().left - paperLeft - 6));
-    };
-    // Sizes the sort bar and puts one alignment bubble over each band of header cells.
+    // Puts one alignment bar over each band of header cells.
     const layoutBars = () => {
       const box = wrapper.getBoundingClientRect();
-      const height = Math.max(18, barSize());
-      // The 2px padding joins the left bar to the table (no gap).
-      sortBar.style.width = `${barSize() + 2}px`;
-      // Header cells side by side form a band: one bubble over each band, one segment per column.
+      // Header cells side by side form a band: one bar over each band, one segment per column.
       const bands: number[][] = [];
       let bandTop: number | undefined;
       for (const [column, cell] of headerCells.entries()) {
@@ -471,14 +496,13 @@ export function patchPreview(
         const last = headerCells[columns.at(-1) ?? 0].getBoundingClientRect();
         bar.style.left = `${first.left - box.left}px`;
         bar.style.width = `${last.right - first.left}px`;
-        bar.style.height = `${height}px`;
         // The first above the table, the others in the gap left for them (fitTable).
-        bar.style.top = band === 0 ? `${-height}px` : `${first.top - box.top - height - 4}px`;
+        bar.style.top = `${first.top - box.top - tableBarHeight - 4}px`;
         for (const column of columns) {
           const cell = headerCells[column].getBoundingClientRect();
           const button = alignButtons[column];
           bar.append(button);
-          // Segments are placed inside the bubble's border: without it they sit 1px off the columns.
+          // Segments are placed inside the bar's border: without it they sit 1px off the columns.
           button.style.left = `${cell.left - first.left - bar.clientLeft}px`;
           button.style.width = `${cell.width}px`;
         }
@@ -518,8 +542,8 @@ export function patchPreview(
         while (perBand > 1 && gridWidth(perBand) > available) perBand--;
         wrapper.classList.add("is-banded");
         table.style.gridTemplateColumns = `repeat(${perBand}, auto)`;
-        // Room for the alignment bubble between the bands (layoutBars).
-        const gap = `${Math.max(18, barSize()) + 8}px`;
+        // Room for the alignment bar between the bands (layoutBars).
+        const gap = `${tableBarHeight + 8}px`;
         for (const [rowIndex, row] of rows.entries()) {
           for (const [column, cell] of [...row.cells].entries()) {
             const band = Math.floor(column / perBand);
@@ -530,22 +554,20 @@ export function patchPreview(
       }
       layoutBars();
     };
-    tableFits.get(host)?.disconnect();
+    tableFits.get(host)?.resize.disconnect();
     const resize = new ResizeObserver(fitTable);
     resize.observe(output);
-    tableFits.set(host, resize);
-    // Typing in a cell can widen the table.
-    table.addEventListener("input", fitTable);
+    tableFits.set(host, { fit: fitTable, resize });
     requestAnimationFrame(() => {
       fitTable();
       const column = focusedAlign.get(host);
       focusedAlign.delete(host);
       if (column !== undefined) alignButtons[column]?.focus({ preventScroll: true });
     });
-    // Leaving keeps both bars and the menu a moment ("is-lingering"), then all close together.
+    // Leaving keeps the bars and the menu a moment ("is-lingering"), then all close together.
     // A dropdown's list lies outside the table: while a menu field has the focus, nothing closes.
     let closeTimer: number | undefined;
-    // Closes both bars and the sort menu right away.
+    // Closes the bars and the sort menu right away.
     const closeAll = () => {
       window.clearTimeout(closeTimer);
       wrapper.classList.remove("is-lingering");
@@ -556,22 +578,26 @@ export function patchPreview(
       wrapper.classList.remove("is-lingering");
       layoutBars();
     });
-    wrapper.addEventListener("pointerleave", () => {
+    const closeLater = () => {
       window.clearTimeout(closeTimer);
       wrapper.classList.add("is-lingering");
       closeTimer = window.setTimeout(() => {
-        if (!sortMenu.matches(":focus-within")) closeAll();
+        if (!wrapper.matches(":hover") && !sortMenu.matches(":focus-within")) closeAll();
       }, delays.tableBarsClose);
-    });
+    };
+    wrapper.addEventListener("pointerleave", closeLater);
+    // Re-rendered by a click on a bar: the new bars are there at once, not faded in again.
+    if (root.querySelector(".table-wrapper:is(:hover, .is-lingering)")) closeLater();
     sortMenu.addEventListener("focusout", (event) => {
       if (event.relatedTarget instanceof Node && sortMenu.contains(event.relatedTarget)) return;
       if (!wrapper.matches(":hover")) closeAll();
     });
 
-    wrapper.append(table, addColumn, removeColumn, addRow, removeRow, sortBar);
+    wrapper.append(table, sortMenu);
     output.append(wrapper);
   }
   root.replaceChildren(style, source, decoration);
+  if (preview.kind === "table") updateCells(root, preview.rows, patch);
 }
 
 /**
@@ -596,7 +622,12 @@ function trimCellPadding(cell: HTMLElement): void {
   }
 }
 
-/** A cell's text including its Markdown markers, on one line. */
+/** `text` with its pipes escaped; those that already are ("\|") stay as they are. */
+function escapePipes(text: string): string {
+  return text.replace(/(?<!\\)\|/g, "\\|");
+}
+
+/** A cell's text including its Markdown markers, on one line, as it stands in the table's source. */
 function plainText(root: Node): string {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let text = "";
@@ -604,5 +635,5 @@ function plainText(root: Node): string {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     text += node.textContent ?? "";
   }
-  return text.replaceAll("\n", " ");
+  return escapePipes(text.replaceAll("\n", " "));
 }

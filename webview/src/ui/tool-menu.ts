@@ -1,100 +1,61 @@
-// Floating tool bubble on the left: expands into a vertical icon rail of editor actions.
-// Every action shows a small tooltip with its name and a preview of what it produces.
+// Content of the Tools panel: the editor actions, grouped, usable or not depending on the caret.
 import type { EditorAction, EditorContext } from "../actions/types";
-import { icons } from "../icons";
 
-/** Builds the menu from `actions`, grouped by `action.group` in the given order. */
-export function setupToolMenu(editor: EditorContext, actions: EditorAction[]): HTMLElement {
-  const root = document.createElement("nav");
-  root.className = "tool-menu";
-  root.setAttribute("aria-label", "Editor tools");
-
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "tool-menu-toggle";
-  toggle.title = "Tools";
-  toggle.setAttribute("aria-label", "Editor tools");
-  toggle.setAttribute("aria-expanded", "false");
-  toggle.setAttribute("aria-controls", "tool-menu-items");
-  toggle.innerHTML = icons.tools;
-
-  const list = document.createElement("div");
-  list.id = "tool-menu-items";
-  list.className = "tool-menu-items";
-  list.setAttribute("role", "toolbar");
-  list.setAttribute("aria-orientation", "vertical");
-
-  const entries: { action: EditorAction; button: HTMLButtonElement; hint: HTMLElement }[] = [];
-  const groups = new Map<string, HTMLElement>();
+/**
+ * Fills `root` with `actions`, grouped by `action.group` in the given order.
+ * Returns `refresh`, to be called when the panel opens: while it is closed nothing follows the caret.
+ */
+export function setupToolMenu(root: HTMLElement, editor: EditorContext, actions: EditorAction[]): () => void {
+  const entries: { action: EditorAction; button: HTMLButtonElement; note: HTMLElement }[] = [];
+  const groups = new Map<string, { element: HTMLElement; note: HTMLElement }>();
   for (const action of actions) {
     let group = groups.get(action.group);
     if (!group) {
-      group = document.createElement("div");
-      group.className = "tool-menu-group";
-      group.setAttribute("role", "group");
-      group.setAttribute("aria-label", action.group);
+      const element = document.createElement("section");
+      element.className = "panel-group";
+      const title = document.createElement("h3");
+      title.textContent = action.group;
+      // Why the group's actions can't be used right now.
+      const note = document.createElement("p");
+      element.append(title, note);
+      root.append(element);
+      group = { element, note };
       groups.set(action.group, group);
-      list.append(group);
     }
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "tool-menu-item";
+    button.className = "panel-row";
     button.dataset.action = action.id;
-    button.setAttribute("aria-label", action.label);
+    button.title = action.hint;
     button.innerHTML = action.icon;
-
-    const tip = document.createElement("span");
-    tip.className = "tool-tip";
-    tip.setAttribute("aria-hidden", "true");
-    const label = document.createElement("span");
-    label.className = "tool-tip-label";
-    label.textContent = action.label;
-    const hint = document.createElement("span");
-    hint.className = "tool-tip-hint";
-    tip.append(label, hint);
-    button.append(tip);
-
-    group.append(button);
-    entries.push({ action, button, hint });
+    button.append(action.label);
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      action.run(editor);
+      refresh();
+    });
+    group.element.append(button);
+    entries.push({ action, button, note: group.note });
   }
-
-  root.append(toggle, list);
 
   /** Enables/disables actions for the current caret position. */
   function refresh(): void {
-    for (const { action, button, hint } of entries) {
+    for (const { action, button, note } of entries) {
       const enabled = action.isEnabled?.(editor) ?? true;
       button.setAttribute("aria-disabled", String(!enabled));
-      hint.textContent = enabled ? action.hint : (action.disabledReason ?? action.hint);
+      note.textContent = enabled ? "" : (action.disabledReason ?? "");
     }
-  }
-
-  /** Opens or closes the rail; opening refreshes which actions are enabled. */
-  function setOpen(open: boolean): void {
-    if (open) refresh();
-    root.classList.toggle("is-open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.innerHTML = open ? icons.close : icons.tools;
   }
 
   // Keep the caret in the editor: pressing a menu button must not move focus/selection.
   root.addEventListener("pointerdown", (event) => event.preventDefault());
-  root.addEventListener("pointerenter", refresh);
-  root.addEventListener("focusin", refresh);
-  toggle.addEventListener("click", () => setOpen(!root.classList.contains("is-open")));
-  list.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(".tool-menu-item") : null;
-    const entry = entries.find((candidate) => candidate.button === button);
-    if (!entry || button?.getAttribute("aria-disabled") === "true") return;
-    entry.action.run(editor);
-    refresh();
+  // The actions follow the caret (after the editor has handled its move).
+  let frame = 0;
+  document.addEventListener("selectionchange", () => {
+    if (root.closest("[hidden]")) return;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(refresh);
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && root.classList.contains("is-open")) setOpen(false);
-  });
-
-  refresh();
-  document.body.append(root);
-  return root;
+  return refresh;
 }

@@ -183,6 +183,17 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (selection) restoreSelection(editor, selection);
   }
 
+  /** Renders `source` while a table cell has the focus: no active line, the caret stays in the cell. */
+  function updateAroundCell(source: string): void {
+    renderedActiveLine = -1;
+    removeCaretPlaceholders();
+    patch(editor, markdown(source));
+    details.sync();
+    currentSource = source;
+    ensureCaretPlaceholder(source);
+    revealSyntax(editor);
+  }
+
   /** Debounced: edits within `delays.editSend` become one message, based on the first one's text. */
   function sendEdit(previousText: string, text: string): void {
     if (pendingEdit) pendingEdit.text = text;
@@ -351,7 +362,8 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       pendingSend = undefined;
       pendingEdit = undefined;
       try {
-        update(message.text);
+        if (tableCellEditing) updateAroundCell(message.text);
+        else update(message.text);
       } catch (error) {
         fail(error);
       }
@@ -372,21 +384,12 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   editor.addEventListener("table-cell-focus", () => {
     tableCellEditing = true;
 
-    if (renderedActiveLine === -1) return;
-
-    renderedActiveLine = -1;
-
-    removeCaretPlaceholders();
-    patch(editor, markdown(currentSource));
-    details.sync();
-    ensureCaretPlaceholder(currentSource);
-    revealSyntax(editor);
+    if (renderedActiveLine !== -1) updateAroundCell(currentSource);
   });
   editor.addEventListener("table-cell-blur", () => {
     tableCellEditing = false;
   });
-  // Typing in a cell replaces that cell's source range. The table is not re-rendered (the caret
-  // would leave the cell); instead the source ranges behind the cell are shifted.
+  // Typing in a cell replaces that cell's source range; only that cell is drawn again (preview.ts).
   editor.addEventListener("table-cell-input", (event) => {
     const detail = (event as CustomEvent<{
       start: number;
@@ -401,8 +404,6 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     )
       return;
     tableCellEditing = true;
-    // Pipes that are already escaped ("\|") stay as they are.
-    const escape = (text: string) => text.replace(/(?<!\\)\|/g, "\\|").replaceAll("\n", " ");
     const host = event.target;
     if (!(host instanceof HTMLElement)) return;
     const tableStart = Number(host.dataset.sourceStart);
@@ -414,33 +415,17 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       detail.end > tableEnd
     )
       return;
-    const replacement = ` ${escape(detail.text.trim())} `;
+    const replacement = ` ${detail.text.trim()} `;
     const previousText = currentSource;
     const nextSource =
       currentSource.slice(0, detail.start) + replacement + currentSource.slice(detail.end);
-    const delta = replacement.length - (detail.end - detail.start);
     if (nextSource === previousText) return;
-
-    const ranges = [
-      ...editor.querySelectorAll<HTMLElement>("[data-source-start][data-source-end]"),
-      ...(host.shadowRoot?.querySelectorAll<HTMLElement>(
-        "[data-source-start][data-source-end]",
-      ) ?? []),
-    ];
-    for (const range of ranges) {
-      const start = Number(range.dataset.sourceStart);
-      const end = Number(range.dataset.sourceEnd);
-      if (start >= detail.end) {
-        range.dataset.sourceStart = String(start + delta);
-        range.dataset.sourceEnd = String(end + delta);
-      } else if (end >= detail.end) {
-        range.dataset.sourceEnd = String(end + delta);
-      }
+    try {
+      updateAroundCell(nextSource);
+    } catch (error) {
+      fail(error);
+      return;
     }
-    currentSource = nextSource;
-    const updatedTableEnd = tableEnd + delta;
-    host.dataset.sourceEnd = String(updatedTableEnd);
-    host.textContent = currentSource.slice(tableStart, updatedTableEnd);
     sendEdit(previousText, currentSource);
   });
   // Table buttons (add/remove, align, sort): the table's source runs from its start through every

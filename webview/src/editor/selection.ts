@@ -14,6 +14,7 @@ function isCaretPlaceholder(node: Node) {
 
 /** The Markdown source: all text in the editor. */
 export function readEditorText(editor: HTMLElement) {
+  if (!editor.querySelector("[data-caret-placeholder]")) return editor.textContent ?? "";
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
   let source = "";
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -29,10 +30,9 @@ export function sourceOffset(editor: HTMLElement, node: Node, offset: number) {
   const range = document.createRange();
   range.selectNodeContents(editor);
   range.setEnd(node, offset);
-  const walker = document.createTreeWalker(range.cloneContents(), NodeFilter.SHOW_TEXT);
-  let total = 0;
-  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (!isCaretPlaceholder(text)) total += text.textContent?.length ?? 0;
+  let total = range.toString().length;
+  for (const placeholder of editor.querySelectorAll("[data-caret-placeholder]")) {
+    if (range.intersectsNode(placeholder)) total -= placeholder.textContent?.length ?? 0;
   }
   return total;
 }
@@ -65,13 +65,15 @@ export function restoreSelection(editor: HTMLElement, saved: { anchor: number; f
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node instanceof Text && node.textContent) nodes.push(node);
     }
-    const positionedPlaceholder = nodes.find((node) => {
-      const placeholder = node.parentElement?.closest<HTMLElement>("[data-caret-placeholder]");
-      return placeholder?.dataset.caretOffset === String(offset);
-    });
+    // The few placeholders are looked up once, not from every text node (this runs on every key).
+    const placeholders = [...editor.querySelectorAll<HTMLElement>("[data-caret-placeholder]")];
+    const placeholderNodes = nodes.filter((node) => placeholders.some((element) => element.contains(node)));
+    const positionedPlaceholder = placeholderNodes.find(
+      (node) => caretPlaceholder(node)?.dataset.caretOffset === String(offset),
+    );
     if (positionedPlaceholder) return [positionedPlaceholder, positionedPlaceholder.length];
-    const placeholder = nodes.find(isCaretPlaceholder);
-    const sourceNodes = nodes.filter((node) => !isCaretPlaceholder(node));
+    const placeholder = placeholderNodes[0];
+    const sourceNodes = nodes.filter((node) => !placeholderNodes.includes(node));
     const sourceLength = sourceNodes.reduce((total, node) => total + node.length, 0);
     if (placeholder && offset >= sourceLength) return [placeholder, placeholder.length];
     for (const [index, node] of sourceNodes.entries()) {
@@ -92,7 +94,7 @@ export function restoreSelection(editor: HTMLElement, saved: { anchor: number; f
     return [editor, editor.childNodes.length];
   }
   const anchor = position(saved.anchor);
-  const focus = position(saved.focus);
+  const focus = saved.focus === saved.anchor ? anchor : position(saved.focus);
   window.getSelection()?.setBaseAndExtent(anchor[0], anchor[1], focus[0], focus[1]);
 }
 
@@ -124,15 +126,21 @@ export function revealSyntax(editor: HTMLElement) {
     const lineStart = source.lastIndexOf("\n", focusOffset - 1) + 1;
     const lineBreak = source.indexOf("\n", focusOffset);
     const lineEnd = lineBreak === -1 ? source.length : lineBreak;
-    for (const marker of editor.querySelectorAll<HTMLElement>(
-      '[data-syntax="marker"], [data-syntax^="list_marker_"], [data-syntax^="task_list_marker_"]',
-    )) {
-      const range = document.createRange();
-      range.selectNodeContents(editor);
-      range.setEndBefore(marker);
-      const start = range.toString().length;
-      const end = start + (marker.textContent?.length ?? 0);
-      if (start < lineEnd && end > lineStart) active.add(marker);
+    // One pass over the text (this runs on every key): the markers around the line's text nodes.
+    const markers = '[data-syntax="marker"], [data-syntax^="list_marker_"], [data-syntax^="task_list_marker_"]';
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let start = 0;
+    for (let node = walker.nextNode(); node && start < lineEnd; node = walker.nextNode()) {
+      if (isCaretPlaceholder(node)) continue;
+      const end = start + (node.textContent?.length ?? 0);
+      if (end > lineStart && end > start) {
+        let marker = node.parentElement?.closest<HTMLElement>(markers);
+        while (marker) {
+          active.add(marker);
+          marker = marker.parentElement?.closest<HTMLElement>(markers);
+        }
+      }
+      start = end;
     }
   }
   for (const element of editor.querySelectorAll<HTMLElement>("[data-active]")) {

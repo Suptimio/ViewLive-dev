@@ -12,12 +12,7 @@ const editorOnly = [
   ".line-hint",
   ".html-line-edit",
   "[data-caret-placeholder]",
-  ".table-add-column",
-  ".table-add-row",
-  ".table-remove-column",
-  ".table-remove-row",
-  ".table-align-bar",
-  ".table-sort-bar",
+  ".table-bar",
   ".table-sort-menu",
 ].join(", ");
 

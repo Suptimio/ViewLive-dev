@@ -5,14 +5,14 @@ export const delays = {
   linkPreviewShow: 350,
   /** Leaving a link or its preview until the preview closes (editor/links.ts). */
   linkPreviewHide: 200,
-  /** Leaving a table until its alignment bar, sort bar and sort menu close (editor/preview.ts). */
+  /** Leaving a table until its tools disappear (editor/preview.ts). */
   tableBarsClose: 300,
-  /** Hovering a CSS profile button until its live preview opens (ui/style-menu.ts). */
-  stylePreviewOpen: 100,
-  /** Leaving a profile button or the live preview until it closes (ui/style-menu.ts). */
-  stylePreviewClose: 250,
-  /** Leaving the top bar until it collapses (ui/toolbar.ts). */
-  toolbarCollapse: 500,
+  /** The toolbar stays this long after the pointer left the window's top edge (ui/toolbar.ts). */
+  toolbarHide: 1200,
+  /** Hovering a toolbar button until its panel opens (ui/panel.ts). */
+  panelOpen: 40,
+  /** Leaving the button or its panel until the panel closes (ui/panel.ts). */
+  panelClose: 250,
   /** Typing pause before an edit is sent to the extension (editor/editor.ts). */
   editSend: 100,
   /** Pause before changed preferences are saved, e.g. while typing CSS (host/preferences.ts). */

@@ -343,10 +343,8 @@ export async function createMarkdown() {
       const caret = activeOffset;
       for (const { at, text } of exits) if (at <= caret) activeOffset += text.length;
     }
-    if (source !== nextText) {
-      const edit = changedRange(source, nextText);
-      for (const tree of inlineTrees) tree.edit(edit);
-    }
+    const edit = source === nextText ? null : changedRange(source, nextText);
+    if (edit) for (const tree of inlineTrees) tree.edit(edit);
     source = nextText;
     const nextInlineTrees: Tree[] = [];
     /** Source before this offset is already rendered (by an HTML block, table or <details>). */
@@ -457,8 +455,8 @@ export async function createMarkdown() {
 
     /**
      * Parses source[startIndex, endIndex) with the inline grammar, leaving out the `excluded`
-     * nodes (line prefixes of continuation lines). Each call reuses the inline tree of the same
-     * position from the last render.
+     * nodes (line prefixes of continuation lines). Text the edit did not touch keeps its tree from
+     * the last render. Changed text is parsed anew: with its old tree the grammar gets "**" wrong.
      */
     function inline(
       startIndex: number,
@@ -467,30 +465,37 @@ export async function createMarkdown() {
       htmlLimit = source.length,
     ): VNode[] {
       if (startIndex === endIndex) return [];
-      const ranges: Range[] = [];
+      const ranges: Pick<Range, "startIndex" | "endIndex">[] = [];
       let start = startIndex;
       for (const child of excluded) {
         if (child.startIndex > start) {
-          ranges.push({
-            startIndex: start,
-            startPosition: point(source, start),
-            endIndex: child.startIndex,
-            endPosition: child.startPosition,
-          });
+          ranges.push({ startIndex: start, endIndex: child.startIndex });
         }
         start = child.endIndex;
       }
       if (start < endIndex)
-        ranges.push({
-          startIndex: start,
-          startPosition: point(source, start),
-          endIndex,
-          endPosition: point(source, endIndex),
-        });
+        ranges.push({ startIndex: start, endIndex });
       if (!ranges.length) return [source.slice(startIndex, endIndex)];
-      const tree = inlineParser.parse(source, inlineTrees[nextInlineTrees.length], {
-        includedRanges: ranges,
-      });
+      const previous = inlineTrees[nextInlineTrees.length];
+      const untouched = !edit || edit.startIndex > endIndex || edit.newEndIndex < startIndex;
+      const previousRanges = untouched ? previous?.getIncludedRanges() : undefined;
+      const unchanged =
+        previousRanges?.length === ranges.length &&
+        ranges.every(
+          (range, index) =>
+            range.startIndex === previousRanges[index]?.startIndex && range.endIndex === previousRanges[index]?.endIndex,
+        );
+      // The text is read through a function: a reused tree's nodes take theirs from the new source.
+      const tree =
+        previous && unchanged
+          ? previous.copy()
+          : inlineParser.parse((index) => source.slice(index), null, {
+              includedRanges: ranges.map((range) => ({
+                ...range,
+                startPosition: point(source, range.startIndex),
+                endPosition: point(source, range.endIndex),
+              })),
+            });
       if (!tree) throw new Error(`Tree-sitter could not parse inline Markdown at ${startIndex}.`);
       nextInlineTrees.push(tree);
       // Excluded nodes (`>` / indentation of continuation lines) are rendered as markers in place.

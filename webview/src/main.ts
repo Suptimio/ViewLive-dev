@@ -1,8 +1,8 @@
 // Entry point: wires the modules together.
 //   editor/   Markdown editing core (parser, rendering, selection, table/image previews)
-//   actions/  editor actions offered in the tool bubble (table, list sorting)
+//   actions/  editor actions offered in the Tools panel (table, list sorting)
 //   paper/    how the document looks: base + syntax CSS, render profiles, light/dark theme
-//   ui/       everything around the paper: top bar, tool bubble, styles panel (ui.css)
+//   ui/       everything around the paper: toolbar, Tools and Styles panel (ui.css)
 //   host/     talking to the extension: messages, saved preferences, export
 //   icons/    every UI icon as its own .svg file
 import { listActions } from "./actions/list";
@@ -21,7 +21,8 @@ import { renderIcons } from "./icons";
 import { onPreferencesChanged, readSavedPreferences, savePreferences } from "./host/preferences";
 import { setupStyleMenu } from "./ui/style-menu";
 import { getTheme, isThemeMode, onThemeChange, setTheme } from "./paper/theme";
-import { setupToolbar } from "./ui/toolbar";
+import { setupPanel } from "./ui/panel";
+import { setupThemeSwitch, setupToolbar } from "./ui/toolbar";
 import { setupToolMenu } from "./ui/tool-menu";
 import "./ui/ui.css";
 
@@ -32,10 +33,12 @@ const saved = readSavedPreferences();
 // (this tab applies it a moment later, see toolbar.ts).
 const savePreferencesNow = () => savePreferences({ theme: getTheme(), ...styleMenu.preferences() });
 
-const toolbar = setupToolbar({ onThemeSelected: (theme) => savePreferences({ theme, ...styleMenu.preferences() }, true) });
-const styleMenu = setupStyleMenu(saved, { onChange: savePreferencesNow, onOpen: toolbar.expand });
+setupThemeSwitch((theme) => savePreferences({ theme, ...styleMenu.preferences() }, true));
+const styleMenu = setupStyleMenu(saved, savePreferencesNow);
 
-onThemeChange(() => styleMenu.refreshPreview());
+setupToolbar();
+setupPanel(byId("style-panel-toggle"), byId("style-panel"), styleMenu.refreshPreviews);
+onThemeChange(() => styleMenu.refreshPreviews());
 // Without a saved choice the paper follows the VS Code theme.
 setTheme(isThemeMode(saved.theme) ? saved.theme : "system");
 
@@ -59,7 +62,8 @@ setupExporter(
 const editorElement = byId("editor");
 try {
   const editor = createEditor(editorElement, await createMarkdown());
-  setupToolMenu(editor, [insertTableAction, ...listActions]);
+  const refreshTools = setupToolMenu(byId("tool-panel-items"), editor, [insertTableAction, ...listActions]);
+  setupPanel(byId("tool-panel-toggle"), byId("tool-panel"), refreshTools);
   setupLinks(editorElement);
   setupLinkCompletion(editorElement, editor);
   setupLineHint(editorElement, byId("paper"));

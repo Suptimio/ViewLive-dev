@@ -1,4 +1,4 @@
-/* ViewLive UI: everything around the paper (toolbar, tool bubble, styles panel).
+/* ViewLive UI: everything around the paper (toolbar, Tools and Styles panel).
    Paper / Markdown styling lives in paper/ (style.css, syntax.css, profiles/). */
 
 :root {
@@ -29,6 +29,27 @@
   --ui-muted: var(--muted);
   --ui-border: var(--border);
   --ui-accent: var(--accent);
+  --ui-font: var(--vscode-font-family, system-ui, -apple-system, "Segoe UI", sans-serif);
+  /* Shared with the tools on the paper (tables, pens, copy button). */
+  --ui-hover: color-mix(in srgb, var(--ui-foreground) 8%, transparent);
+  --ui-raised: color-mix(in srgb, var(--ui-surface) 88%, white);
+  --ui-radius: 8px;
+  --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Room taken by docked panels. */
+  --dock-left: 0px;
+  --dock-right: 0px;
+}
+
+/* Tools on the paper take its colors: every profile has its own. */
+.paper[data-theme] {
+  --ui-surface: var(--background);
+  --ui-foreground: var(--foreground);
+  --ui-muted: var(--muted);
+  --ui-border: color-mix(in srgb, var(--foreground) 16%, var(--background));
+}
+
+.paper[data-theme="dark"] {
+  --ui-surface: color-mix(in srgb, var(--foreground) 8%, var(--background));
 }
 
 #editor {
@@ -51,7 +72,9 @@
 
 body {
   margin: 0;
+  padding: 0 var(--dock-right) 0 var(--dock-left);
   min-height: 100vh;
+  box-sizing: border-box;
 }
 
 html,
@@ -69,7 +92,8 @@ main {
   max-width: var(--content-width);
   margin: 0 auto;
   padding: var(--content-padding-top) var(--content-padding-x) var(--content-padding-bottom);
-  padding-top: 76px;
+  /* Below the toolbar. */
+  padding-top: 56px;
 }
 
 .editor-error {
@@ -81,503 +105,460 @@ main {
 }
 
 /* ====================================================================
-   Top bar (ui/toolbar.ts). Translucent so it blends with any profile.
+   Toolbar (index.html, ui/toolbar.ts): one line above the paper, flush with the paper's edges.
+   It scrolls away with the top of the document; the pointer near the window's top edge or
+   scrolling up brings it back.
    ==================================================================== */
 
 .toolbar {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0 0 auto;
   z-index: 100;
+  padding: 0 var(--dock-right) 0 var(--dock-left);
+  border-bottom: 1px solid transparent;
+  color: var(--ui-foreground);
+  font: 13px/20px var(--ui-font);
+  user-select: none;
+  transition: transform 180ms var(--ui-ease);
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: var(--content-width);
+  height: 48px;
+  margin: 0 auto;
+  /* The buttons' own padding stands outside: their icon and text end at the paper's edge. */
+  padding: 0 calc(var(--content-padding-x) - 10px);
+}
+
+/* These papers have no visible edge: flush with the text instead. */
+:root:is([data-profile="github"], [data-profile="gitlab"], [data-profile="vscode"]) .toolbar-row {
+  padding: 0 calc(var(--content-padding-x) + var(--paper-padding) - 10px);
+}
+
+.toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: var(--ui-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color 140ms var(--ui-ease), background-color 140ms var(--ui-ease);
+}
+
+.toolbar #export {
+  margin-left: auto;
+}
+
+.toolbar button:is(:hover, [aria-expanded="true"]) {
+  background: var(--ui-hover);
+  color: var(--ui-foreground);
+}
+
+.toolbar button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+:root.is-scrolled .toolbar {
+  border-color: var(--ui-border);
+  background: var(--ui-background);
+}
+
+:root.is-scrolled:not(.is-toolbar-shown, :has(.panel:not([hidden], .is-docked))) .toolbar:not(:hover, :has(:focus-visible)) {
+  transform: translateY(-100%);
+}
+
+/* ====================================================================
+   Panels (ui/panel.ts): below their button while hovered, or docked beside the paper.
+   ==================================================================== */
+
+.panel {
+  --panel-inset: 16px;
+
+  position: fixed;
+  top: 44px;
+  z-index: 110;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 56px);
+  padding: 8px var(--panel-inset) var(--panel-inset);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  background: var(--ui-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 16%);
+  color: var(--ui-foreground);
+  font: 13px/20px var(--ui-font);
+  transition: opacity 160ms var(--ui-ease), transform 160ms var(--ui-ease);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+@starting-style {
+  .panel:not([hidden]) {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+#tool-panel {
+  left: max(8px, var(--button-left));
+  width: 232px;
+}
+
+#style-panel {
+  right: max(8px, var(--button-right));
+  width: 320px;
+}
+
+.panel.is-docked {
+  top: 0;
+  bottom: 0;
+  max-height: none;
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#tool-panel.is-docked {
+  left: 0;
+  border-right-width: 1px;
+}
+
+#style-panel.is-docked {
+  right: 0;
+  border-left-width: 1px;
+}
+
+/* In a narrow window a docked panel lies over the paper. */
+@media (min-width: 860px) {
+  :root:has(#tool-panel.is-docked) {
+    --dock-left: 232px;
+  }
+
+  :root:has(#style-panel.is-docked) {
+    --dock-right: 320px;
+  }
+}
+
+.panel > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  height: 48px;
-  box-sizing: border-box;
-  padding: 0 20px;
+  height: 32px;
+  margin-bottom: 8px;
+}
+
+.panel :is(h2, h3, p) {
   margin: 0;
-  color: var(--ui-foreground);
-  background: color-mix(in srgb, var(--ui-background) 78%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
-  backdrop-filter: blur(12px) saturate(1.4);
-  transform: translateY(0);
-  transition: transform 200ms ease;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-.toolbar.is-collapsed {
-  transform: translateY(calc(-100% + 6px));
+.panel h2 {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.toolbar:hover,
-.toolbar:focus-within {
-  transform: translateY(0);
+.panel p {
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.app-title {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+.panel p:empty {
+  display: none;
 }
 
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.panel button,
+.panel summary {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  transition: color 140ms var(--ui-ease), background-color 140ms var(--ui-ease);
 }
 
-.toolbar svg {
+:is(.toolbar, .panel) :is(button, summary, textarea):focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -1px;
+}
+
+:is(.toolbar, .panel) svg {
   flex: none;
   width: 16px;
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.toolbar-separator {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--ui-border);
+.panel svg .filled {
+  fill: currentColor;
+  stroke: none;
 }
 
-/* ----- plain text+icon buttons ----- */
-
-.toolbar-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ui-foreground);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.toolbar-button:hover,
-.toolbar-button[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--ui-foreground) 8%, transparent);
-}
-
-.toolbar-button:disabled {
-  opacity: 0.5;
-  cursor: progress;
-}
-
-.toolbar button:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 1px;
-}
-
-/* ----- segmented theme switch (auto / light / dark) ----- */
-
-.theme-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ui-foreground) 7%, transparent);
-}
-
-.theme-option {
+.panel-pin {
   display: grid;
   place-items: center;
   width: 28px;
-  height: 26px;
+  height: 28px;
+  margin-right: -6px;
   padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ui-muted);
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  border-radius: var(--ui-radius);
 }
 
-.theme-option:hover {
+.panel .panel-pin {
+  color: var(--ui-muted);
+}
+
+.panel .panel-pin:hover {
+  background: var(--ui-hover);
   color: var(--ui-foreground);
 }
 
-.theme-option[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ui-foreground) 15%, var(--ui-background));
-  color: var(--ui-accent);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+/* Pins the hovered panel, closes the docked one. */
+.panel:not(.is-docked) .cross,
+.panel.is-docked .pin {
+  display: none;
 }
 
-.theme-option svg .filled {
-  fill: currentColor;
-  stroke: none;
+/* ----- Tools: groups of rows ----- */
+
+.panel-group + .panel-group {
+  margin-top: 16px;
 }
 
-@media (max-width: 560px) {
-  .toolbar-button span {
-    display: none;
-  }
+.panel-group {
+  display: grid;
+  grid-template-columns: auto 1fr;
 }
 
-/* ====================================================================
-   Tool bubble (ui/tool-menu.ts): collapsed round button, unfolds into an icon rail.
-   ==================================================================== */
+.panel-group h3 {
+  margin-bottom: 4px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
 
-.tool-menu {
-  --tool-size: 34px;
+.panel-group p {
+  text-align: right;
+}
 
-  position: fixed;
-  top: 72px;
-  left: 14px;
-  z-index: 90;
+/* The hover surface reaches into the panel's padding, so icons and headings share one line. */
+.panel-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
-  border-radius: calc(var(--tool-size) / 2 + 3px);
-  background: color-mix(in srgb, var(--ui-background) 82%, transparent);
-  color: var(--ui-foreground);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
-  backdrop-filter: blur(12px) saturate(1.4);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  user-select: none;
+  gap: 10px;
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius);
 }
 
-.tool-menu svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tool-menu svg text {
-  fill: currentColor;
-  stroke: none;
-  font: 700 10.5px/1 ui-sans-serif, system-ui, sans-serif;
-  text-anchor: middle;
-}
-
-.tool-menu button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--tool-size);
-  height: var(--tool-size);
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.tool-menu button:hover {
-  background: color-mix(in srgb, var(--ui-foreground) 8%, transparent);
-}
-
-.tool-menu button:focus-visible {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 1px;
-}
-
-.tool-menu-toggle {
-  color: var(--ui-muted) !important;
-}
-
-.tool-menu.is-open .tool-menu-toggle,
-.tool-menu:hover .tool-menu-toggle {
-  color: var(--ui-accent) !important;
-}
-
-/* ----- rail (hidden while collapsed) ----- */
-
-.tool-menu-items {
-  display: grid;
-  gap: 4px;
-  max-height: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition: max-height 180ms ease, opacity 140ms ease;
-}
-
-.tool-menu:hover .tool-menu-items,
-.tool-menu:focus-within .tool-menu-items,
-.tool-menu.is-open .tool-menu-items {
-  max-height: 60vh;
-  opacity: 1;
-  /* Tooltips stick out to the right. */
-  overflow: visible;
-}
-
-.tool-menu-group {
-  display: grid;
-  gap: 2px;
-  padding-top: 4px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
-}
-
-.tool-menu-item[aria-disabled="true"] {
+.panel-row svg {
   color: var(--ui-muted);
+}
+
+.panel-row:hover {
+  background: var(--ui-hover);
+}
+
+.panel-row[aria-disabled="true"] {
+  background: transparent;
+  opacity: 0.5;
   cursor: default;
 }
 
-.tool-menu-item[aria-disabled="true"] > svg {
-  opacity: 0.45;
-}
+/* ----- Styles: theme ----- */
 
-.tool-menu-item[aria-disabled="true"]:hover {
-  background: transparent;
-}
-
-/* ----- tooltip with label + preview ----- */
-
-.tool-tip {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + 12px);
+.theme-switch {
   display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 2px;
-  padding: 6px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
-  white-space: nowrap;
-  text-align: left;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-4px, -50%);
-  transition: opacity 120ms ease, transform 120ms ease;
-}
-
-.tool-menu-item:hover .tool-tip,
-.tool-menu-item:focus-visible .tool-tip {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
-
-.tool-tip-label {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.tool-tip-hint {
-  color: var(--ui-muted);
-  font: 11px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-
-/* ====================================================================
-   Styles panel (ui/style-menu.ts): profiles, profile preview, custom CSS.
-   ==================================================================== */
-
-.style-menu {
-  position: relative;
-}
-
-.style-menu-panel {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: -8px;
-  z-index: 110;
-  box-sizing: border-box;
-  width: min(800px, calc(100vw - 48px));
-  max-height: calc(100vh - 90px);
-  overflow: auto;
-  padding: 18px;
-  border: 1px solid var(--ui-border);
+  padding: 2px;
   border-radius: 10px;
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 20%);
+  background: var(--ui-hover);
 }
 
-.style-menu-panel,
-.style-menu-panel * {
-  scrollbar-width: none;
-}
-
-.style-menu-panel::-webkit-scrollbar,
-.style-menu-panel *::-webkit-scrollbar {
-  display: none;
-}
-
-.style-menu-panel[hidden] {
-  display: none;
-}
-
-.style-menu-panel:not([hidden]) {
-  display: grid;
-  gap: 16px;
-}
-
-.style-menu-section+.style-menu-section {
-  padding-top: 16px;
-  border-top: 1px solid var(--ui-border);
-}
-
-.style-menu-panel h2,
-.style-menu-panel h3,
-.style-menu-panel p {
-  margin: 0;
-}
-
-.style-menu-panel h2 {
-  margin-bottom: 9px;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.style-menu-panel h3 {
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.profile-actions,
-.custom-css-actions {
+.theme-option {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--ui-radius);
 }
 
-.style-menu-panel button {
-  box-sizing: border-box;
-  min-width: 96px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-surface);
-  color: var(--ui-foreground);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
+.panel .theme-option:not(:hover, [aria-pressed="true"]) {
+  color: var(--ui-muted);
+}
+
+.panel .theme-option[aria-pressed="true"] {
+  background: var(--ui-raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+
+/* ----- Styles: profiles, each with a miniature of its paper ----- */
+
+.profile-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 12px;
+  margin-top: 16px;
 }
 
 .profile-button {
-  width: 96px;
-}
-
-.custom-css-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.custom-css-header p,
-#custom-css-status {
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-
-.custom-css-actions {
-  justify-content: flex-end;
-}
-
-.custom-css-actions button {
-  width: 148px;
-}
-
-#export-css-template {
-  width: 148px;
-}
-
-.custom-css-workbench {
   display: grid;
   gap: 8px;
+  padding: 0;
+  border-radius: var(--ui-radius);
+  text-align: left;
 }
 
-.css-editor-label {
-  font-size: 13px;
-  font-weight: 600;
+.panel .profile-button:not(:hover, [aria-pressed="true"]) {
+  color: var(--ui-muted);
+}
+
+.profile-preview {
+  display: block;
+  height: 96px;
+  overflow: hidden;
+  border-radius: var(--ui-radius);
+  box-shadow: 0 0 0 1px var(--ui-border);
+  transition: box-shadow 140ms var(--ui-ease);
+}
+
+/* Rendered twice as large, then scaled down. */
+.profile-preview iframe {
+  display: block;
+  width: 200%;
+  height: 200%;
+  border: 0;
+  pointer-events: none;
+  transform: scale(0.5);
+  transform-origin: 0 0;
+}
+
+.profile-button:hover .profile-preview {
+  box-shadow: 0 0 0 1px var(--ui-muted);
+}
+
+.profile-button[aria-pressed="true"] .profile-preview {
+  box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 4px var(--ui-accent);
+}
+
+/* ----- Styles: custom CSS ----- */
+
+.custom-css {
+  margin: 16px calc(-1 * var(--panel-inset)) 0;
+  padding: 8px var(--panel-inset) 0;
+  border-top: 1px solid var(--ui-border);
+}
+
+.custom-css summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  height: 32px;
+  margin: 0 -8px -8px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius);
+  list-style: none;
+}
+
+.custom-css summary:hover {
+  background: var(--ui-hover);
+}
+
+.custom-css summary svg {
+  color: var(--ui-muted);
+  transition: transform 160ms var(--ui-ease);
+}
+
+.custom-css[open] summary {
+  margin-bottom: 8px;
+}
+
+.custom-css[open] summary svg {
+  transform: rotate(180deg);
 }
 
 #custom-css-editor {
+  display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 280px;
+  height: 240px;
   resize: vertical;
-  padding: 12px;
+  padding: 10px 12px;
+  scrollbar-width: none;
   border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-surface);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
   color: var(--ui-foreground);
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 12px/18px ui-monospace, SFMono-Regular, Consolas, monospace;
   tab-size: 2;
 }
 
-.css-preview-container {
-  position: absolute;
-  top: 76px;
-  left: 12px;
-  right: auto;
-  z-index: 2;
-  box-sizing: border-box;
-  display: none;
-  width: min(520px, calc(100vw - 64px));
-  padding: 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 9px;
-  background: var(--ui-background);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 24%);
-}
-
-#style-menu-panel.is-preview-open .css-preview-container {
-  display: block;
-}
-
-#custom-css-preview {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  height: 400px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-surface);
-}
-
 #custom-css-status {
-  min-height: 1.4em;
   margin-top: 8px;
 }
 
-.style-menu-panel button:hover {
-  background: color-mix(in srgb, var(--ui-surface) 82%, var(--ui-foreground));
+.custom-css-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 12px;
 }
 
-.style-menu-panel button[aria-pressed="true"] {
-  border-color: var(--ui-accent);
-  background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-surface));
-  outline: none;
+/* The first button's text starts at the panel's edge. */
+#import-css {
+  margin-left: -10px;
 }
 
-@media (max-width: 700px) {
-  .custom-css-header {
-    flex-direction: column;
-  }
+.custom-css-actions button {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--ui-radius);
+}
 
-  .css-preview-container {
-    width: calc(100vw - 48px);
-  }
+.custom-css-actions button:hover {
+  background: var(--ui-hover);
+}
 
-  #custom-css-preview {
-    height: min(400px, 55vh);
+.panel #apply-custom-css {
+  margin-left: auto;
+  padding: 0 12px;
+  background: var(--ui-foreground);
+  color: var(--ui-surface);
+}
+
+.panel #apply-custom-css:hover {
+  background: color-mix(in srgb, var(--ui-foreground) 86%, var(--ui-surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.toolbar, .panel),
+  :is(.toolbar, .panel) * {
+    transition: none !important;
   }
 }
 
@@ -726,10 +707,10 @@ main {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--foreground);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-foreground);
   cursor: pointer;
 }
 
