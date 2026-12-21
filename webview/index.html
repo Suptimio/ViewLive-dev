@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The webview page (built by Vite into dist/webview). src/extension.ts adds the base URI, the
+<!-- The webview page (built by Vite into dist/webview). src/main.ts adds the
      Content Security Policy, script nonces and the saved preferences when it loads the page.
      Layout: the paper holding the editor, the toolbar above it (tools, export, styles) and the
      panels its buttons open (ui/panel.ts). -->
@@ -36,7 +36,7 @@
     </header>
 
     <div class="theme-switch" role="group" aria-label="Theme">
-      <button type="button" class="theme-option" data-theme-mode="system" aria-pressed="true" title="Follow the VS Code theme" data-icon="theme-auto">Auto</button>
+      <button type="button" class="theme-option" data-theme-mode="system" aria-pressed="true" title="Follow the system theme" data-icon="theme-auto">Auto</button>
       <button type="button" class="theme-option" data-theme-mode="light" aria-pressed="false" data-icon="theme-light">Light</button>
       <button type="button" class="theme-option" data-theme-mode="dark" aria-pressed="false" data-icon="theme-dark">Dark</button>
     </div>

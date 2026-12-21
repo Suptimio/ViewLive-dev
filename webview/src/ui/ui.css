@@ -896,3 +896,13 @@ main {
 .details-edit[hidden] {
   display: none;
 }
+
+/* Find bar matches (editor/find.ts): every match, and the current one stronger. */
+::highlight(viewlive-find) {
+  background-color: color-mix(in srgb, #f2b33d 35%, transparent);
+}
+
+::highlight(viewlive-find-active) {
+  background-color: #f2b33d;
+  color: #1f1f1f;
+}

@@ -5,3 +5,5 @@ node_modules
 *.vsix
 CLAUDE.md
 listfix.md
+release
+build/icon.png

@@ -1,0 +1,125 @@
+<!doctype html>
+<!-- The app window (src/shell/shell.ts). Each open file is an iframe in #editors (src/shell/editors.ts). -->
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src viewlive://local;" />
+  <title>ViewLive</title>
+  <link rel="stylesheet" href="shell.css" />
+  <script type="module" src="shell.js"></script>
+</head>
+
+<body>
+  <div id="workbench">
+    <nav id="activitybar" aria-label="Views">
+      <button type="button" id="activity-explorer" class="activity" title="Explorer (Ctrl+Shift+E)" data-icon="explorer"></button>
+      <button type="button" id="activity-settings" class="activity" title="Settings (Ctrl+,)" data-icon="settings"></button>
+    </nav>
+
+    <aside id="sidebar">
+      <section id="explorer" aria-label="Explorer">
+        <header class="sidebar-title">Explorer</header>
+        <div class="explorer-empty">
+          <p>You have not yet opened a folder.</p>
+          <button type="button" class="primary-button" data-command="open-folder">Open Folder</button>
+          <p>Or open single Markdown files.</p>
+          <button type="button" class="primary-button" data-command="open-file">Open File</button>
+        </div>
+        <div class="explorer-content">
+          <header class="section-header">
+            <span id="explorer-folder-name"></span>
+            <span class="section-actions">
+              <button type="button" id="explorer-new-file" class="icon-button" title="New File…" data-icon="new-file"></button>
+              <button type="button" id="explorer-new-folder" class="icon-button" title="New Folder…" data-icon="new-folder"></button>
+              <button type="button" id="explorer-refresh" class="icon-button" title="Refresh Explorer" data-icon="refresh"></button>
+              <button type="button" id="explorer-collapse" class="icon-button" title="Collapse Folders" data-icon="collapse"></button>
+            </span>
+          </header>
+          <div id="explorer-tree" role="tree" aria-label="Files"></div>
+        </div>
+      </section>
+
+      <section id="settings" aria-label="Settings" hidden>
+        <header class="sidebar-title">Settings</header>
+        <div class="settings-body">
+          <h3>Custom stylesheets</h3>
+          <p class="setting-description">CSS files applied to every page, after the chosen style. They are reloaded while you edit them.</p>
+          <ul id="stylesheet-list"></ul>
+          <p id="stylesheet-empty" class="setting-description">No stylesheets yet.</p>
+          <button type="button" id="add-stylesheet" class="primary-button">Add CSS File…</button>
+          <h3>Theme and style</h3>
+          <p class="setting-description">Light, dark and the page style are chosen in an open file under Styles. The window follows that choice.</p>
+        </div>
+      </section>
+    </aside>
+
+    <div id="sash" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
+
+    <main id="editor-group">
+      <div class="tabs-bar" data-group="0" hidden>
+        <div class="tabs-row">
+          <div class="tabs" role="tablist"></div>
+          <div class="tab-actions"><button type="button" class="icon-button split-button" title="Split Editor (Ctrl+\)" aria-label="Split Editor" data-icon="split"></button></div>
+        </div>
+        <nav class="breadcrumbs" aria-label="Path"></nav>
+      </div>
+      <div class="tabs-bar" data-group="1" hidden>
+        <div class="tabs-row">
+          <div class="tabs" role="tablist"></div>
+          <div class="tab-actions"><button type="button" class="icon-button split-button" title="Split Editor (Ctrl+\)" aria-label="Split Editor" data-icon="split"></button></div>
+        </div>
+        <nav class="breadcrumbs" aria-label="Path"></nav>
+      </div>
+
+      <div id="find" role="search" hidden>
+        <input id="find-input" type="text" placeholder="Find" aria-label="Find" spellcheck="false" />
+        <button type="button" id="find-case" class="icon-button text-icon" title="Match Case" aria-pressed="false">Aa</button>
+        <span id="find-count" aria-live="polite"></span>
+        <button type="button" id="find-previous" class="icon-button" title="Previous Match (Shift+Enter)" data-icon="up"></button>
+        <button type="button" id="find-next" class="icon-button" title="Next Match (Enter)" data-icon="down"></button>
+        <button type="button" id="find-close" class="icon-button" title="Close (Escape)" data-icon="close"></button>
+      </div>
+
+      <div id="editors"></div>
+      <div id="split-sash" role="separator" aria-orientation="vertical" aria-label="Resize editor groups"></div>
+
+      <section id="welcome">
+        <div class="welcome-content">
+          <img src="icon.svg" alt="" width="88" height="88" />
+          <h1>ViewLive</h1>
+          <p class="subtitle">Markdown, edited where it is rendered</p>
+          <div class="welcome-columns">
+            <div>
+              <h2>Start</h2>
+              <ul class="start-list">
+                <li><button type="button" class="link-button" data-command="new-file" data-icon="new-file">New File…</button><kbd>Ctrl+N</kbd></li>
+                <li><button type="button" class="link-button" data-command="open-file" data-icon="file">Open File…</button><kbd>Ctrl+O</kbd></li>
+                <li><button type="button" class="link-button" data-command="open-folder" data-icon="explorer">Open Folder…</button><kbd>Ctrl+Shift+O</kbd></li>
+              </ul>
+            </div>
+            <div id="recent">
+              <h2>Recent</h2>
+              <ul id="recent-list" class="recent-list"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer id="statusbar">
+    <span id="status-folder" class="status-item"></span>
+    <span id="status-message" class="status-item" aria-live="polite"></span>
+    <span class="status-spacer"></span>
+    <span id="status-file">
+      <span id="status-encoding" class="status-item"></span>
+      <span id="status-eol" class="status-item"></span>
+      <span class="status-item">Markdown</span>
+    </span>
+  </footer>
+
+  <div id="notifications" aria-live="polite"></div>
+</body>
+
+</html>

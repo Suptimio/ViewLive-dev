@@ -1,80 +1,26 @@
 {
   "name": "viewlive",
-  "displayName": "ViewLive",
+  "productName": "ViewLive",
   "license": "Zlib",
-  "description": "Live Markdown render and editor for Visual Studio Code",
+  "description": "Live Markdown editor",
   "version": "0.0.1",
-  "engines": {
-    "vscode": "^1.145.0"
-  },
-  "categories": [
-    "Other"
-  ],
-  "activationEvents": [
-    "onCustomEditor:viewlive.markdown"
-  ],
-  "main": "./dist/extension.js",
-  "contributes": {
-    "customEditors": [
-      {
-        "viewType": "viewlive.markdown",
-        "displayName": "ViewLive Markdown",
-        "selector": [
-          {
-            "filenamePattern": "*.md"
-          },
-          {
-            "filenamePattern": "*.markdown"
-          }
-        ],
-        "priority": "default"
-      }
-    ],
-    "configuration": {
-      "title": "ViewLive",
-      "properties": {
-        "viewlive.customStylesheets": {
-          "type": "array",
-          "scope": "resource",
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "description": "Additional CSS files applied to Markdown in ViewLive. Paths are absolute or relative to the workspace."
-        }
-      }
-    }
-  },
+  "homepage": "https://github.com/Suptimio/ViewLive-dev",
+  "author": "ViewLive",
+  "desktopName": "viewlive.desktop",
+  "main": "./dist/main.js",
   "scripts": {
     "build:webview": "vite build --config vite.config.mjs",
-    "vscode:prepublish": "pnpm run package",
-    "dev": "pnpm run build:webview && pnpm run check-types && pnpm run lint && node esbuild.js",
-    "compile": "pnpm run build:webview && pnpm run check-types && pnpm run lint && node esbuild.js",
+    "build": "pnpm run build:webview && pnpm run check-types && pnpm run lint && node esbuild.js",
+    "start": "pnpm run build && electron .",
+    "package": "pnpm run build:webview && pnpm run check-types && pnpm run lint && node esbuild.js --production",
+    "dist": "pnpm run package && electron-builder --linux",
     "watch": "npm-run-all -p watch:*",
     "watch:esbuild": "node esbuild.js --watch",
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
-    "package": "pnpm run build:webview && pnpm run check-types && pnpm run lint && node esbuild.js --production",
-    "compile-tests": "tsc -p . --outDir out",
-    "watch-tests": "tsc -p . -w --outDir out",
-    "pretest": "pnpm run compile-tests && pnpm run compile && pnpm run lint",
-    "check-types": "tsc --noEmit && tsc --project webview/tsconfig.json",
-    "lint": "eslint src",
-    "test": "vscode-test"
+    "check-types": "tsc --noEmit && tsc --project src/shell/tsconfig.json && tsc --project webview/tsconfig.json",
+    "lint": "eslint src"
   },
   "devDependencies": {
-    "@types/mocha": "^10.0.10",
-    "@types/node": "24.x",
-    "@types/vscode": "^1.145.0",
-    "@vscode/test-cli": "^0.0.15",
-    "@vscode/test-electron": "^3.0.0",
-    "esbuild": "^0.28.1",
-    "eslint": "^10.5.0",
-    "npm-run-all": "^4.1.5",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.61.1",
-    "vite": "^8.3.5"
-  },
-  "dependencies": {
     "@codemirror/lang-sql": "^6.10.0",
     "@codemirror/language": "^6.13.1",
     "@codemirror/legacy-modes": "^6.5.5",
@@ -91,14 +37,62 @@
     "@lezer/rust": "^1.0.3",
     "@lezer/xml": "^1.0.6",
     "@lezer/yaml": "^1.0.4",
-    "@puppeteer/browsers": "^3.3.1",
+    "@types/node": "24.x",
     "crabmaid": "0.2.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.1",
+    "eslint": "^10.5.0",
     "katex": "^0.19.1",
-    "puppeteer-core": "^26.0.0",
+    "npm-run-all": "^4.1.5",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.61.1",
+    "vite": "^8.3.5",
     "web-tree-sitter": "0.27.1"
   },
   "overrides": {
     "diff": "^8.0.4",
     "serialize-javascript": "^7.0.6"
+  },
+  "build": {
+    "appId": "dev.viewlive.ViewLive",
+    "productName": "ViewLive",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/main.js",
+      "dist/preload.js",
+      "dist/shell/**",
+      "dist/webview/**",
+      "LICENSE.md",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown",
+        "mimeType": "text/markdown",
+        "role": "Editor"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "tar.gz"
+      ],
+      "category": "Utility",
+      "syncDesktopName": true,
+      "icon": "build/icon.png",
+      "synopsis": "Live Markdown editor",
+      "maintainer": "ViewLive <viewlive@example.invalid>",
+      "mimeTypes": [
+        "text/markdown"
+      ]
+    }
   }
 }

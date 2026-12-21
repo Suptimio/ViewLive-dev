@@ -2,7 +2,9 @@
 
 ---
 
-ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in Visual Studio Code (VS Code). Markdown edits are written back to the file, so normal VS Code saving, undo, and file-change handling continue to work.
+ViewLive is a desktop app that opens `.md` and `.markdown` files directly as a live WYSIWYG editor. Markdown edits are written back to the file as plain Markdown. On Linux it runs as a native Wayland application (and on X11); it is built with Electron and needs no other editor.
+
+The window is laid out like a code editor: an Explorer with the opened folder, tabs for the open files, a path line, a find bar and a status bar. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
 
 ## Features
 
@@ -13,7 +15,8 @@ ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in 
 - A Basic style and selectable local GitHub-like, GitLab-like, and VS Code-like style profiles, plus light and dark themes (not affiliated with those products, see [Trademarks](#trademarks))
 - A style menu with a mini-paper preview of every profile and a Custom CSS section: your own CSS on top of the Basic style, kept across sessions
 - Separate UI styling in `webview/src/ui.css`, independent of the paper styles in `webview/src/style.css`
-- Additional CSS files, reloaded while editing or saving CSS in VS Code
+- Additional CSS files (Settings → Custom stylesheets), reloaded whenever they change
+- Explorer with new file, new folder, rename and delete (to the trash), tabs, split editor (a file side by side, both sides live), find (Ctrl+F) with match count, the last session restored on start
 - Images, animated GIFs, MP4 videos, tables, lists, and common Markdown syntax rendered in the document
 - Math formulas rendered with KaTeX
 - Mermaid diagrams rendered with crabmaid
@@ -93,7 +96,7 @@ Images and animated GIFs work with Markdown syntax or as HTML. Relative paths st
 <img src="media/demo.gif" alt="Demo" width="300">
 ```
 
-Videos are written as HTML. Use **MP4 (H.264)**: the browser built into VS Code cannot play WebM files (tested with VS Code 1.148), so a WebM video stays empty.
+Videos are written as HTML. Use **MP4 (H.264)**.
 
 ```html
 <video src="media/demo.mp4" controls width="480"></video>
@@ -107,18 +110,9 @@ Images and videos are never wider than the paper. [samples/media-test.md](./samp
 
 ## Custom stylesheets
 
-Add stylesheet paths to the VS Code setting `viewlive.customStylesheets`. Paths may be absolute or relative to the workspace folder:
+Open **Settings** (the gear at the bottom of the activity bar, or Ctrl+,) and add CSS files under **Custom stylesheets**. They are applied to every page.
 
-```json
-{
-  "viewlive.customStylesheets": [
-    ".viewlive/document.css",
-    "C:/styles/print.css"
-  ]
-}
-```
-
-The Basic style in `webview/src/style.css` is the shared foundation. Profiles only add CSS overrides and can be selected in the editor; custom stylesheets are applied after the selected profile, without modifying the foundation. The built-in profile styles are local and do not fetch styles from those websites. Saving a CSS file or changing it in VS Code refreshes the rendered document.
+The Basic style in `webview/src/style.css` is the shared foundation. Profiles only add CSS overrides and can be selected in the editor; custom stylesheets are applied after the selected profile, without modifying the foundation. The built-in profile styles are local and do not fetch styles from those websites. Saving a listed CSS file refreshes the rendered document.
 
 The Styles menu shows every profile as a mini paper. Below them, the folded **Custom CSS** section holds your own style: the Basic style plus your CSS. Press **Apply** to show it; the section title is then highlighted. The editor starts with a template made from the current built-in CSS: every variable of the Basic style with its value, so unchanged it looks exactly like Basic. **Reset** puts the template back into the editor. Choosing a profile shows that profile unchanged; your CSS stays stored, also across sessions, until you press Apply again.
 
@@ -136,9 +130,47 @@ The shared layout can be customized through CSS variables. For example:
 }
 ```
 
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N / Ctrl+O / Ctrl+Shift+O | New file / open file / open folder |
+| Ctrl+S / Ctrl+Shift+S / Ctrl+Alt+S | Save / save as / save all |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+F | Find (Enter, Shift+Enter: next, previous) |
+| Ctrl+W | Close the tab |
+| Ctrl+PageDown / Ctrl+PageUp | Next / previous tab |
+| Ctrl+\\ | Split editor: the file in a second group beside it |
+| Ctrl+B / Ctrl+Shift+E / Ctrl+, | Sidebar / Explorer / Settings |
+
+## Installing on Linux
+
+The build makes three packages in `release/`:
+
+- `viewlive_<version>_amd64.deb`: `sudo apt install ./viewlive_0.0.1_amd64.deb` (Debian, Ubuntu). ViewLive is then in the app menu and opens `.md` files.
+- `ViewLive-<version>.AppImage`: make it executable and start it (needs `libfuse2`).
+- `viewlive-<version>.tar.gz`: unpack and start `viewlive`.
+
+In a Wayland session ViewLive runs as a Wayland client; under X11 it runs on X11. Files and folders can be passed on the command line: `viewlive notes/ README.md`.
+
 ## Development
 
-Run `pnpm install`, then `pnpm run compile`. To launch the extension, open this folder in VS Code and press `F5`.
+Run `pnpm install`, then `pnpm start` (builds and starts the app). `pnpm run dist` builds the Linux packages.
+
+Without a Linux machine, Docker builds them (also on Windows, from the repository root):
+
+```sh
+docker build -t viewlive-linux linux
+docker run --rm -v "${PWD}:/src" -v viewlive-home:/home/ubuntu viewlive-linux sh /src/linux/build.sh
+```
+
+On Windows 11 the built app can then be started as a Wayland client on the desktop (through WSLg):
+
+```sh
+docker run --rm -v "${PWD}:/src" -v viewlive-home:/home/ubuntu -v /run/desktop/mnt/host/wslg:/mnt/wslg viewlive-linux sh /src/linux/run.sh /src/samples
+```
+
+Layout: `webview/` is the editor page (built by Vite), `src/main.ts` the app process (window, menu, files, PDF export), `src/shell/` the window around the editors (Explorer, tabs, find, status bar). Each open file is an editor page in its own frame; it talks to the window by messages (`webview/src/host/host.ts`).
 
 ## License
 
@@ -146,4 +178,4 @@ ViewLive's original source is licensed under the Zlib License; see [LICENSE.md](
 
 ## Trademarks
 
-GitHub, GitLab, Visual Studio Code and VS Code are trademarks of their respective owners. ViewLive is an independent project and is not affiliated with, endorsed by, or sponsored by them. The GitHub-like, GitLab-like and VS Code-like profiles are ViewLive's own stylesheets that only resemble how those products render Markdown (similar colors and spacing); they contain no code, logos, fonts or other assets from them.
+GitHub, GitLab, Visual Studio Code and VS Code are trademarks of their respective owners. ViewLive is an independent project and is not affiliated with, endorsed by, or sponsored by them. The GitHub-like, GitLab-like and VS Code-like profiles are ViewLive's own stylesheets that only resemble how those products render Markdown (similar colors and spacing); they contain no code, logos, fonts or other assets from them. The app window follows the common layout of code editors (activity bar, sidebar, tabs, status bar); its code, icons and styles are ViewLive's own.

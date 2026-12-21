@@ -1,4 +1,4 @@
-// Light / dark theme of the paper; "system" follows the VS Code theme. The colors of theme.json are
+// Light / dark theme of the paper; "system" follows the system theme (the app sets it, src/main.ts). The colors of theme.json are
 // set as CSS variables on <html> ("background" -> --background).
 import theme from "./theme.json";
 

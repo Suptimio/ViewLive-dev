@@ -3,11 +3,12 @@
 //   actions/  editor actions offered in the Tools panel (table, list sorting)
 //   paper/    how the document looks: base + syntax CSS, render profiles, light/dark theme
 //   ui/       everything around the paper: toolbar, Tools and Styles panel (ui.css)
-//   host/     talking to the extension: messages, saved preferences, export
+//   host/     talking to the app: messages, saved preferences, export
 //   icons/    every UI icon as its own .svg file
 import { listActions } from "./actions/list";
 import { insertTableAction } from "./actions/table";
 import { setupCodeTools } from "./editor/code";
+import { setupFind } from "./editor/find";
 import { createEditor } from "./editor/editor";
 import { setupInlineHtmlPen } from "./editor/html-pen";
 import { setupLineHint } from "./editor/line-hint";
@@ -50,7 +51,7 @@ const styleMenu = setupStyleMenu(saved, savePreferencesNow);
 setupToolbar();
 const dockStyles = setupPanel(byId("style-panel-toggle"), byId("style-panel"), styleMenu.refreshPreviews, docked.styles, saveDocked("styles"));
 onThemeChange(() => styleMenu.refreshPreviews());
-// Without a saved choice the paper follows the VS Code theme.
+// Without a saved choice the paper follows the system theme.
 setTheme(isThemeMode(saved.theme) ? saved.theme : "system");
 
 // All of it is global: another tab changed something -> follow.
@@ -85,6 +86,7 @@ try {
   setupLineHint(editorElement, byId("paper"));
   setupInlineHtmlPen(editorElement, byId("paper"));
   setupCodeTools(editorElement, byId("paper"));
+  setupFind(editorElement);
 } catch (error) {
   showFatalError(editorElement, error, "Could not start the Markdown editor.");
 }
