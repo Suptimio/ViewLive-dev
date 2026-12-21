@@ -2,7 +2,7 @@
 
 ---
 
-ViewLive is a desktop app that opens `.md` and `.markdown` files directly as a live WYSIWYG editor. Markdown edits are written back to the file as plain Markdown. On Linux it runs as a native Wayland application (and on X11); it is built with Electron and needs no other editor.
+ViewLive is a desktop app that opens `.md` and `.markdown` files directly as a live editor. Markdown edits are written back to the file as plain Markdown. On Linux it runs as a native Wayland application (and on X11); it is built with Electron and needs no other editor.
 
 On the left is a sidebar with four sections: **Files** (the opened folder), **Git** (changes, commit, history and a small terminal), **Tools** (the editor actions and footnote rules for the file you are working in) and **Styles** (theme, page style, custom CSS). Beside it are the open files in tabs, with a path line, a find bar and a status bar; a file can be shown in a second screen beside the first. The sidebar is closed and opened with its button or Ctrl+B. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
 
