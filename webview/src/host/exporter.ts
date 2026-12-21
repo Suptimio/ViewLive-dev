@@ -1,16 +1,14 @@
-// Export: the paper as a standalone HTML page (editor/snapshot.ts) goes to the extension, which
-// asks for a file and turns the page into the chosen format (PDF, HTML, see src/export/).
+// Export: the paper as a standalone HTML page (editor/snapshot.ts) goes to the app, which asks
+// for a file and turns the page into the chosen format (PDF, HTML, see src/main.ts).
 import { paperPage } from "../editor/snapshot";
 
-/** The "Export" button; disabled while the page is being made. */
+/** Returns the export: the app's Export command calls it. */
 export function setupExporter(
-  button: HTMLButtonElement,
   paper: HTMLElement,
   sendExport: (html: string) => void,
   sendError: (message: string) => void,
-): void {
-  button.addEventListener("click", async () => {
-    button.disabled = true;
+): () => Promise<void> {
+  return async () => {
     try {
       const editor = paper.querySelector<HTMLElement>("#editor");
       if (!editor) throw new Error("There is no rendered Markdown to export.");
@@ -22,8 +20,6 @@ export function setupExporter(
       sendExport(await paperPage(editor, { openDetails: true, standalone: { width } }));
     } catch (error) {
       sendError(error instanceof Error ? error.message : String(error));
-    } finally {
-      button.disabled = false;
     }
-  });
+  };
 }

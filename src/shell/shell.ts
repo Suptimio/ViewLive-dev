@@ -1,9 +1,10 @@
-// The app window around the editors, laid out like VS Code: activity bar, sidebar (Explorer, Settings),
-// tabs with a path line (one or two editor groups), the find bar, a welcome page without open files, and the status bar.
+// The app window around the editors: the sidebar (Files, Tools, Styles), one or two screens side by side,
+// each with its tabs and path line, the find bar, a welcome page without open files, and the status bar.
 //   app.ts          the app API (src/preload.ts), notifications, path helpers
 //   editors.ts      open files, their tabs and the messages of the editor pages
-//   explorer.ts     the folder tree
-//   settings.ts     custom stylesheets
+//   explorer.ts     the folder tree (Files)
+//   tools.ts        the editor actions and footnote rules of the file with the focus (Tools)
+//   styles.ts       theme, page style, custom CSS and stylesheet files (Styles)
 //   preferences.ts  validation of what the editor pages store
 import { basename, invoke, isInside } from "./app";
 import {
@@ -20,6 +21,7 @@ import {
   onReveal,
   onShortcut,
   openFile,
+  postTo,
   renderTabs,
   save,
   saveAll,
@@ -32,8 +34,9 @@ import {
   type Tab,
 } from "./editors";
 import { reveal, setRoot } from "./explorer";
-import { renderIcons } from "./icons";
-import { renderSettings } from "./settings";
+import { icon, renderIcons } from "./icons";
+import { renderStyles } from "./styles";
+import { renderTools } from "./tools";
 import "./shell.css";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -57,7 +60,7 @@ async function openFolder(next: string | undefined): Promise<void> {
   if (next) { remember(next); }
   await setFolder(next);
   await setRoot(next);
-  if (next) { showView("explorer"); }
+  if (next) { showView("files"); }
   updateChrome();
 }
 
@@ -88,37 +91,30 @@ async function openFolderDialog(): Promise<void> {
 
 // ----- sidebar -----
 
-type Layout = { width: number; hidden: boolean; view: "explorer" | "settings" };
+const views = ["files", "tools", "styles"] as const;
+type Layout = { width: number; hidden: boolean; view: (typeof views)[number] };
 const storedLayout = (await invoke("store-get", "layout")) as Partial<Layout> | undefined;
-const layout: Layout = { width: 260, hidden: false, view: "explorer", ...storedLayout };
+const layout: Layout = { width: 280, hidden: false, ...storedLayout, view: views.find((view) => view === storedLayout?.view) ?? "files" };
 
 function applyLayout(): void {
   document.documentElement.style.setProperty("--sidebar-width", `${layout.width}px`);
   byId("workbench").classList.toggle("sidebar-hidden", layout.hidden);
-  for (const view of ["explorer", "settings"] as const) {
+  for (const view of views) {
     byId(view).hidden = layout.view !== view;
-    byId(`activity-${view}`).classList.toggle("active", layout.view === view && !layout.hidden);
-    byId(`activity-${view}`).setAttribute("aria-pressed", String(layout.view === view && !layout.hidden));
+    byId(`view-${view}`).setAttribute("aria-selected", String(layout.view === view));
   }
+  if (layout.view === "tools") { renderTools(); }
+  if (layout.view === "styles") { renderStyles(); }
   void invoke("store-set", "layout", layout);
 }
 
 function showView(view: Layout["view"]): void {
   layout.view = view;
   layout.hidden = false;
-  if (view === "settings") { renderSettings(); }
   applyLayout();
 }
 
-for (const view of ["explorer", "settings"] as const) {
-  // Clicking the shown view again hides the sidebar, like in VS Code.
-  byId(`activity-${view}`).addEventListener("click", () => {
-    if (layout.view === view && !layout.hidden) {
-      layout.hidden = true;
-      applyLayout();
-    } else { showView(view); }
-  });
-}
+for (const view of views) { byId(`view-${view}`).addEventListener("click", () => showView(view)); }
 
 byId("sash").addEventListener("pointerdown", (event) => {
   const sash = event.currentTarget as HTMLElement;
@@ -166,10 +162,14 @@ byId("split-sash").addEventListener("pointerdown", (event) => {
   );
 });
 
-for (const button of document.querySelectorAll<HTMLElement>(".split-button")) {
-  const group = Number(button.closest<HTMLElement>(".tabs-bar")!.dataset.group);
-  button.addEventListener("click", () => void splitEditor(visible[group]));
+for (const bar of document.querySelectorAll<HTMLElement>(".tabs-bar")) {
+  const group = Number(bar.dataset.group);
+  bar.querySelector(".split-button")!.addEventListener("click", () => void splitEditor(visible[group]));
+  bar.querySelector(".export-button")!.addEventListener("click", () => exportFile(visible[group]));
 }
+
+/** The page makes the export (webview/src/host/exporter.ts); editors.ts asks where it goes. */
+const exportFile = (tab = activeTab) => tab && postTo(tab, { type: "export-request" });
 
 // ----- find bar -----
 
@@ -221,8 +221,9 @@ function renderRecent(): void {
     ...recent.map((path) => {
       const item = document.createElement("li");
       const link = document.createElement("button");
-      link.className = "link-button";
-      link.textContent = basename(path) || path;
+      link.type = "button";
+      link.innerHTML = icon(/\.(md|markdown)$/i.test(path) ? "markdown" : "files");
+      link.append(basename(path) || path);
       link.title = path;
       link.addEventListener("click", () => void openPaths([path]));
       const where = document.createElement("span");
@@ -288,7 +289,7 @@ function renderCrumbs(crumbs: HTMLElement, tab: Tab | undefined): void {
 
 onEditorsChanged(updateChrome);
 onReveal((target) => {
-  showView("explorer");
+  showView("files");
   void reveal(target);
 });
 
@@ -306,8 +307,10 @@ const commands: Record<string, () => unknown> = {
   undo: () => undo(),
   redo: () => undo(true),
   find: openFind,
-  "show-explorer": () => showView("explorer"),
-  "show-settings": () => showView("settings"),
+  export: () => exportFile(),
+  "show-files": () => showView("files"),
+  "show-tools": () => showView("tools"),
+  "show-styles": () => showView("styles"),
   "toggle-sidebar": () => {
     layout.hidden = !layout.hidden;
     applyLayout();
@@ -344,9 +347,9 @@ function shortcut(key: string, shift: boolean, alt: boolean): string | undefined
     case "o":
       return shift ? "open-folder" : "open-file";
     case "e":
-      return shift ? "show-explorer" : undefined;
+      return shift ? "show-files" : "export";
     default:
-      return { n: "new-file", w: "close-editor", f: "find", b: "toggle-sidebar", q: "close-window", ",": "show-settings", "\\": "split-editor", pagedown: "next-editor", pageup: "previous-editor" }[key];
+      return { n: "new-file", w: "close-editor", f: "find", b: "toggle-sidebar", q: "close-window", ",": "show-styles", "\\": "split-editor", pagedown: "next-editor", pageup: "previous-editor" }[key];
   }
 }
 

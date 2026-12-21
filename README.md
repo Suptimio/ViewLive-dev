@@ -4,19 +4,19 @@
 
 ViewLive is a desktop app that opens `.md` and `.markdown` files directly as a live WYSIWYG editor. Markdown edits are written back to the file as plain Markdown. On Linux it runs as a native Wayland application (and on X11); it is built with Electron and needs no other editor.
 
-The window is laid out like a code editor: an Explorer with the opened folder, tabs for the open files, a path line, a find bar and a status bar. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
+On the left is a sidebar with three sections: **Files** (the opened folder), **Tools** (the editor actions and footnote rules for the file you are working in) and **Styles** (theme, page style, custom CSS). Beside it are the open files in tabs, with a path line, a find bar and a status bar; a file can be shown in a second screen beside the first. The sidebar is closed and opened with its button or Ctrl+B. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
 
 ## Features
 
 - Direct Markdown editor with live rendering and inline Markdown editing
 - Visually editable Markdown tables, with controls to add and remove rows and columns and to sort the rows by a column or the columns by a row
-- Theme, style, footnote rules and which panels are kept open are shared by all open ViewLive tabs
-- A Tools panel with folding categories: sort lists, insert tables, and automatic footnotes for links and for keywords you define, each switch for this page or all pages
+- Theme, style and footnote rules are shared by all open ViewLive tabs
+- Tools in the sidebar with folding categories: sort lists, insert tables, and automatic footnotes for links and for keywords you define, each switch for this page or all pages. They act on the file with the focus; with two screens, the one with the focus is framed and the Tools section says which one it is
 - A Basic style and selectable local GitHub-like, GitLab-like, and VS Code-like style profiles, plus light and dark themes (not affiliated with those products, see [Trademarks](#trademarks))
 - A style menu with a mini-paper preview of every profile and a Custom CSS section: your own CSS on top of the Basic style, kept across sessions
 - Separate UI styling in `webview/src/ui.css`, independent of the paper styles in `webview/src/style.css`
-- Additional CSS files (Settings → Custom stylesheets), reloaded whenever they change
-- Explorer with new file, new folder, rename and delete (to the trash), tabs, split editor (a file side by side, both sides live), find (Ctrl+F) with match count, the last session restored on start
+- Additional CSS files (Styles → Stylesheet files), reloaded whenever they change
+- Files with new file, new folder, rename and delete (to the trash), tabs, split editor (a file side by side, both sides live), find (Ctrl+F) with match count, the last session restored on start
 - Images, animated GIFs, MP4 videos, tables, lists, and common Markdown syntax rendered in the document
 - Math formulas rendered with KaTeX
 - Mermaid diagrams rendered with crabmaid
@@ -110,11 +110,11 @@ Images and videos are never wider than the paper. [samples/media-test.md](./samp
 
 ## Custom stylesheets
 
-Open **Settings** (the gear at the bottom of the activity bar, or Ctrl+,) and add CSS files under **Custom stylesheets**. They are applied to every page.
+Open **Styles** in the sidebar (or Ctrl+,) and add CSS files under **Stylesheet files**. They are applied to every page.
 
 The Basic style in `webview/src/style.css` is the shared foundation. Profiles only add CSS overrides and can be selected in the editor; custom stylesheets are applied after the selected profile, without modifying the foundation. The built-in profile styles are local and do not fetch styles from those websites. Saving a listed CSS file refreshes the rendered document.
 
-The Styles menu shows every profile as a mini paper. Below them, the folded **Custom CSS** section holds your own style: the Basic style plus your CSS. Press **Apply** to show it; the section title is then highlighted. The editor starts with a template made from the current built-in CSS: every variable of the Basic style with its value, so unchanged it looks exactly like Basic. **Reset** puts the template back into the editor. Choosing a profile shows that profile unchanged; your CSS stays stored, also across sessions, until you press Apply again.
+The Styles section shows every profile as a mini paper. Below them, the folded **Custom CSS** section holds your own style: the Basic style plus your CSS. Press **Apply** to show it; the section title is then highlighted. The editor starts with a template made from the current built-in CSS: every variable of the Basic style with its value, so unchanged it looks exactly like Basic. **Reset** puts the template back into the editor. Choosing a profile shows that profile unchanged; your CSS stays stored, also across sessions, until you press Apply again.
 
 The shared layout can be customized through CSS variables. For example:
 
@@ -141,7 +141,8 @@ The shared layout can be customized through CSS variables. For example:
 | Ctrl+W | Close the tab |
 | Ctrl+PageDown / Ctrl+PageUp | Next / previous tab |
 | Ctrl+\\ | Split editor: the file in a second group beside it |
-| Ctrl+B / Ctrl+Shift+E / Ctrl+, | Sidebar / Explorer / Settings |
+| Ctrl+E | Export the file with the focus (PDF, HTML) |
+| Ctrl+B / Ctrl+Shift+E / Ctrl+, | Sidebar / Files / Styles |
 
 ## Installing on Linux
 
@@ -170,7 +171,7 @@ On Windows 11 the built app can then be started as a Wayland client on the deskt
 docker run --rm -v "${PWD}:/src" -v viewlive-home:/home/ubuntu -v /run/desktop/mnt/host/wslg:/mnt/wslg viewlive-linux sh /src/linux/run.sh /src/samples
 ```
 
-Layout: `webview/` is the editor page (built by Vite), `src/main.ts` the app process (window, menu, files, PDF export), `src/shell/` the window around the editors (Explorer, tabs, find, status bar). Each open file is an editor page in its own frame; it talks to the window by messages (`webview/src/host/host.ts`).
+Layout: `webview/` is the editor page (built by Vite), `src/main.ts` the app process (window, menu, files, PDF export), `src/shell/` the window around the editors (sidebar with Files, Tools and Styles, tabs, find, status bar). Each open file is an editor page in its own frame; it talks to the window by messages (`webview/src/host/host.ts`).
 
 ## License
 
@@ -178,4 +179,4 @@ ViewLive's original source is licensed under the Zlib License; see [LICENSE.md](
 
 ## Trademarks
 
-GitHub, GitLab, Visual Studio Code and VS Code are trademarks of their respective owners. ViewLive is an independent project and is not affiliated with, endorsed by, or sponsored by them. The GitHub-like, GitLab-like and VS Code-like profiles are ViewLive's own stylesheets that only resemble how those products render Markdown (similar colors and spacing); they contain no code, logos, fonts or other assets from them. The app window follows the common layout of code editors (activity bar, sidebar, tabs, status bar); its code, icons and styles are ViewLive's own.
+GitHub, GitLab, Visual Studio Code and VS Code are trademarks of their respective owners. ViewLive is an independent project and is not affiliated with, endorsed by, or sponsored by them. The GitHub-like, GitLab-like and VS Code-like profiles are ViewLive's own stylesheets that only resemble how those products render Markdown (similar colors and spacing); they contain no code, logos, fonts or other assets from them. The app window's code, icons and styles are ViewLive's own.

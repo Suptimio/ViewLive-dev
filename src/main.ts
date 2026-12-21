@@ -293,6 +293,8 @@ function buildMenu(): Menu {
         { label: "Save As…", accelerator: "CmdOrCtrl+Shift+S", ...noKey, click: command("save-as") },
         { label: "Save All", accelerator: "CmdOrCtrl+Alt+S", ...noKey, click: command("save-all") },
         { type: "separator" },
+        { label: "Export…", accelerator: "CmdOrCtrl+E", ...noKey, click: command("export") },
+        { type: "separator" },
         { label: "Close Editor", accelerator: "CmdOrCtrl+W", ...noKey, click: command("close-editor") },
         { label: "Close Folder", click: command("close-folder") },
         { type: "separator" },
@@ -316,8 +318,9 @@ function buildMenu(): Menu {
     {
       label: "&View",
       submenu: [
-        { label: "Explorer", accelerator: "CmdOrCtrl+Shift+E", ...noKey, click: command("show-explorer") },
-        { label: "Settings", accelerator: "CmdOrCtrl+,", ...noKey, click: command("show-settings") },
+        { label: "Files", accelerator: "CmdOrCtrl+Shift+E", ...noKey, click: command("show-files") },
+        { label: "Tools", click: command("show-tools") },
+        { label: "Styles", accelerator: "CmdOrCtrl+,", ...noKey, click: command("show-styles") },
         { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", ...noKey, click: command("toggle-sidebar") },
         { type: "separator" },
         { label: "Split Editor", accelerator: "CmdOrCtrl+\\", ...noKey, click: command("split-editor") },

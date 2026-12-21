@@ -1,5 +1,7 @@
 // Messaging with the app window (src/shell/), which shows this page in an iframe, one per open file.
 import type { PageSettings, Preferences } from "./preferences";
+import type { FootnoteEvent, FootnoteState } from "../ui/footnote-tools";
+import type { ToolRow } from "../ui/tool-menu";
 
 /** A custom stylesheet file (Settings → Custom stylesheets). */
 export type Stylesheet = { name: string; text: string };
@@ -14,12 +16,15 @@ export type HostMessage =
   | { type: "page-settings"; settings: PageSettings }
   | { type: "find"; query: string; caseSensitive: boolean; step: -1 | 0 | 1 }
   | { type: "find-close" }
-  | { type: "shown" };
+  | { type: "shown" }
+  | { type: "tool"; id: string }
+  | { type: "footnotes"; event: FootnoteEvent }
+  | { type: "export-request" };
 
 /** The new document text; `previousText` is what it was based on (the host checks it). */
 export type EditMessage = { type: "edit"; previousText: string; text: string };
 
-/** Messages to the app (mirrored as `EditorMessage` in src/shell/documents.ts). */
+/** Messages to the app (mirrored as `EditorMessage` in src/shell/editors.ts). */
 export type ExtensionMessage =
   | EditMessage
   | { type: "ready" }
@@ -35,7 +40,8 @@ export type ExtensionMessage =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "shortcut"; key: string; shift: boolean; alt: boolean }
-  | { type: "focus" };
+  | { type: "focus" }
+  | { type: "tools"; rows: ToolRow[]; footnotes: FootnoteState };
 
 /** The app window's origin (served by src/main.ts); messages are sent to and accepted from it only. */
 const appOrigin = "viewlive://shell";

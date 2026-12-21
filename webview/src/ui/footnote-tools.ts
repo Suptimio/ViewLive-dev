@@ -1,16 +1,27 @@
-// The Footnotes category of the Tools panel: links and keywords get footnotes automatically
-// (actions/footnotes.ts), each switch for this page or all pages, and the list of keywords.
+// The Footnotes of the app's Tools section (src/shell/tools.ts): links and keywords get footnotes
+// automatically (actions/footnotes.ts), each switch for this page or all pages, and the list of keywords.
+// The app shows `state` and sends what was changed there (`handle`); this page does the rest.
 import { addFootnotes, removeFootnotes, type Keyword } from "../actions/footnotes";
 import type { EditorContext } from "../actions/types";
-import { icons } from "../icons";
 import { onHostMessage, postToHost } from "../host/host";
 import type { PageSettings, Preferences } from "../host/preferences";
 
-type Switch = "links" | "keywords";
+export type Switch = "links" | "keywords";
 type FootnotePreferences = NonNullable<Preferences["footnotes"]>;
 
-/** Shows the footnote tools in `body`. `onChange` saves the global preferences. */
-export function setupFootnoteTools(body: HTMLElement, editor: EditorContext, initial: Preferences, onChange: () => void) {
+/** What the app shows: each switch with where it applies, and the keywords. */
+export type FootnoteState = { switches: Record<Switch, { on: boolean; scope: "page" | "all" }>; words: Keyword[] };
+
+/** A change made in the app's Footnotes. */
+export type FootnoteEvent =
+  | { kind: "switch"; key: Switch; on: boolean }
+  | { kind: "scope"; key: Switch; scope: "page" | "all" }
+  | { kind: "add-keyword"; word: string; text: string }
+  | { kind: "keyword"; index: number; on: boolean }
+  | { kind: "remove-keyword"; index: number };
+
+/** `onChange` saves the global preferences, `onState` tells the app about a change of `state()`. */
+export function setupFootnoteTools(editor: EditorContext, initial: Preferences, onChange: () => void, onState: () => void) {
   let global: FootnotePreferences = initial.footnotes ?? {};
   let page: PageSettings = {};
   const words = () => global.words ?? [];
@@ -53,143 +64,80 @@ export function setupFootnoteTools(body: HTMLElement, editor: EditorContext, ini
     busy = false;
   });
 
-  // ----- switches: "Links as footnotes", "Keyword footnotes", each for this page or all pages -----
+  const scopeOf = (key: Switch) => (page[key] === undefined ? "all" : "page");
+  const render = onState;
 
-  const switches = new Map<Switch, { box: HTMLInputElement; scope: HTMLSelectElement; later: HTMLElement }>();
-  function addSwitch(key: Switch, label: string, hint: string): void {
-    const row = document.createElement("label");
-    row.className = "tool-check";
-    row.title = hint;
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    row.append(box, label);
-    const scopeRow = document.createElement("span");
-    scopeRow.className = "tool-scope";
-    const scope = document.createElement("select");
-    scope.setAttribute("aria-label", `${label}: where it applies`);
-    scope.append(new Option("this page", "page"), new Option("all pages", "all"));
-    // Other pages follow only once they are opened (or shown again).
-    const later = document.createElement("span");
-    later.className = "tool-scope-hint";
-    later.textContent = "other pages: when opened";
-    scopeRow.append("for ", scope, later);
-    body.append(row, scopeRow);
-    switches.set(key, { box, scope, later });
-
-    box.addEventListener("change", () => {
-      if (scope.value === "page") {
-        page = { ...page, [key]: box.checked };
-        postToHost({ type: "page-settings", settings: page });
-      } else {
-        global = { ...global, [key]: box.checked };
-        onChange();
-      }
-      render();
-      // On: the page gets its footnotes now; off: those made here go again (Ctrl+Z brings them back).
-      const links = key === "links";
-      if (box.checked) addAll(links, links ? [] : words());
-      else rewrite(removeFootnotes(editor.source(), links, links ? [] : words()));
-    });
-    // The switch keeps its state here; "this page" switches it off for the other pages.
-    scope.addEventListener("change", () => {
-      const on = isOn(key);
-      if (scope.value === "page") {
-        page = { ...page, [key]: on };
-        global = { ...global, [key]: false };
-        onChange();
-      } else {
-        const { [key]: _dropped, ...rest } = page;
-        page = rest;
-        global = { ...global, [key]: on };
-        onChange();
-      }
-      postToHost({ type: "page-settings", settings: page });
-      render();
-    });
-  }
-  addSwitch("links", "Links as footnotes", "Each link gets a footnote with its address at the end of the page");
-  addSwitch("keywords", "Keyword footnotes", "Each keyword below gets its footnote wherever it is written");
-
-  // ----- keywords: newest first, each with its own switch -----
-
-  const form = document.createElement("form");
-  form.className = "keyword-form";
-  const wordField = document.createElement("input");
-  wordField.placeholder = "Keyword, e.g. GitHub";
-  wordField.setAttribute("aria-label", "Keyword");
-  const textField = document.createElement("input");
-  textField.placeholder = "Footnote text, e.g. https://github.com";
-  textField.setAttribute("aria-label", "Footnote text");
-  const addButton = document.createElement("button");
-  addButton.type = "submit";
-  addButton.className = "panel-row";
-  addButton.innerHTML = icons.add;
-  addButton.append("Add keyword");
-  form.append(wordField, textField, addButton);
-  const list = document.createElement("ul");
-  list.className = "keyword-list";
-  body.append(form, list);
-
-  /** Stores `next` as the keyword list and shows it. */
+  /** Stores `next` as the keyword list. */
   function setWords(next: Keyword[]): void {
     global = { ...global, words: next };
     onChange();
     render();
   }
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const word = wordField.value.trim();
-    const text = textField.value.trim();
-    if (!word || !text) return;
-    const keyword = { word, text, on: true };
-    // The same word again replaces its entry, which moves to the top.
-    setWords([keyword, ...words().filter((entry) => entry.word.toLowerCase() !== word.toLowerCase())]);
-    wordField.value = "";
-    textField.value = "";
-    if (isOn("keywords")) addAll(false, [keyword]);
-  });
 
-  function render(): void {
-    for (const [key, { box, scope, later }] of switches) {
-      box.checked = isOn(key);
-      scope.value = page[key] === undefined ? "all" : "page";
-      later.hidden = !box.checked || scope.value === "page";
+  function handle(event: FootnoteEvent): void {
+    switch (event.kind) {
+      case "switch": {
+        const { key, on } = event;
+        if (scopeOf(key) === "page") {
+          page = { ...page, [key]: on };
+          postToHost({ type: "page-settings", settings: page });
+        } else {
+          global = { ...global, [key]: on };
+          onChange();
+        }
+        render();
+        // On: the page gets its footnotes now; off: those made here go again (Ctrl+Z brings them back).
+        const links = key === "links";
+        if (on) addAll(links, links ? [] : words());
+        else rewrite(removeFootnotes(editor.source(), links, links ? [] : words()));
+        return;
+      }
+      case "scope": {
+        // The switch keeps its state; "this page" switches it off for the other pages.
+        const { key } = event;
+        const on = isOn(key);
+        if (event.scope === "page") {
+          page = { ...page, [key]: on };
+          global = { ...global, [key]: false };
+        } else {
+          const { [key]: _dropped, ...rest } = page;
+          page = rest;
+          global = { ...global, [key]: on };
+        }
+        onChange();
+        postToHost({ type: "page-settings", settings: page });
+        render();
+        return;
+      }
+      case "add-keyword": {
+        const word = event.word.trim();
+        const text = event.text.trim();
+        if (!word || !text) return;
+        const keyword = { word, text, on: true };
+        // The same word again replaces its entry, which moves to the top.
+        setWords([keyword, ...words().filter((entry) => entry.word.toLowerCase() !== word.toLowerCase())]);
+        if (isOn("keywords")) addAll(false, [keyword]);
+        return;
+      }
+      case "keyword": {
+        const keyword = words()[event.index];
+        if (!keyword) return;
+        const changed = { ...keyword, on: event.on };
+        setWords(words().map((entry, at) => (at === event.index ? changed : entry)));
+        if (!isOn("keywords")) return;
+        if (event.on) addAll(false, [changed]);
+        else rewrite(removeFootnotes(editor.source(), false, [keyword]));
+        return;
+      }
+      case "remove-keyword": {
+        const keyword = words()[event.index];
+        if (!keyword) return;
+        setWords(words().filter((_, at) => at !== event.index));
+        rewrite(removeFootnotes(editor.source(), false, [keyword]));
+        return;
+      }
     }
-    list.replaceChildren(
-      ...words().map((keyword, index) => {
-        const item = document.createElement("li");
-        const row = document.createElement("label");
-        row.className = "tool-check";
-        row.title = keyword.text;
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = keyword.on;
-        const text = document.createElement("span");
-        text.className = "keyword-text";
-        text.textContent = keyword.text;
-        row.append(box, keyword.word, text);
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "keyword-remove";
-        remove.title = `Remove "${keyword.word}" and its footnotes`;
-        remove.innerHTML = icons.remove;
-        item.append(row, remove);
-        box.addEventListener("change", () => {
-          const changed = { ...keyword, on: box.checked };
-          setWords(words().map((entry, at) => (at === index ? changed : entry)));
-          if (!isOn("keywords")) return;
-          if (box.checked) addAll(false, [changed]);
-          else rewrite(removeFootnotes(editor.source(), false, [keyword]));
-        });
-        remove.addEventListener("click", () => {
-          setWords(words().filter((_, at) => at !== index));
-          rewrite(removeFootnotes(editor.source(), false, [keyword]));
-        });
-        return item;
-      }),
-    );
   }
-  render();
 
   /** Brings the page up to date with the switches that are on (they may have been switched on elsewhere). */
   const sync = () => addAll(isOn("links"), isOn("keywords") ? words() : []);
@@ -206,6 +154,14 @@ export function setupFootnoteTools(body: HTMLElement, editor: EditorContext, ini
   });
 
   return {
+    state: (): FootnoteState => ({
+      switches: {
+        links: { on: isOn("links"), scope: scopeOf("links") },
+        keywords: { on: isOn("keywords"), scope: scopeOf("keywords") },
+      },
+      words: words(),
+    }),
+    handle,
     preferences: (): Pick<Preferences, "footnotes"> => ({ footnotes: global }),
     /** Preferences changed in another tab. */
     apply(next: Preferences): void {

@@ -2,7 +2,8 @@
 //   src/main.ts, src/preload.ts  -> dist/main.js, dist/preload.js   (Electron, Node)
 //   src/shell/                   -> dist/shell/                     (the window's page)
 const esbuild = require("esbuild");
-const { cpSync, existsSync, mkdirSync } = require("node:fs");
+const { cpSync, existsSync, mkdirSync, readFileSync } = require("node:fs");
+const path = require("node:path");
 
 const production = process.argv.includes("--production");
 const watch = process.argv.includes("--watch");
@@ -22,6 +23,22 @@ const esbuildProblemMatcherPlugin = {
 			});
 			console.log("[watch] build finished");
 		});
+	},
+};
+
+/**
+ * The shell shares the editor page's icons and paper CSS (webview/src), which Vite imports as text
+ * ("file.svg?raw", "file.css?inline"); here they are the file's text as well.
+ * @type {import('esbuild').Plugin}
+ */
+const textImportPlugin = {
+	name: "text-import",
+	setup(build) {
+		build.onResolve({ filter: /\?(raw|inline)$/ }, (args) => ({
+			path: path.join(args.resolveDir, args.path.replace(/\?(raw|inline)$/, "")),
+			namespace: "text",
+		}));
+		build.onLoad({ filter: /.*/, namespace: "text" }, (args) => ({ contents: readFileSync(args.path, "utf8"), loader: "text" }));
 	},
 };
 
@@ -51,6 +68,7 @@ async function main() {
 		esbuild.context({
 			...common,
 			entryPoints: ["src/shell/shell.ts"],
+			plugins: [esbuildProblemMatcherPlugin, textImportPlugin],
 			format: "esm",
 			platform: "browser",
 			target: "chrome130",

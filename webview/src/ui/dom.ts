@@ -6,10 +6,3 @@ export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   if (!node) throw new Error(`Missing #${id}.`);
   return node as T;
 }
-
-/** The first match of `selector` in `root`; throws when there is none. */
-export function query<T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T {
-  const node = root.querySelector<T>(selector);
-  if (!node) throw new Error(`Missing ${selector}.`);
-  return node;
-}

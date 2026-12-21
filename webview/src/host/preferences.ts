@@ -16,8 +16,6 @@ export type Preferences = {
   customCssDraft?: string;
   /** Automatic footnotes (actions/footnotes.ts) on every page that has no own setting, and the keywords. */
   footnotes?: { links?: boolean; keywords?: boolean; words?: Keyword[] };
-  /** Panels kept open beside the paper, in every tab. */
-  docked?: { tools?: boolean; styles?: boolean };
 };
 
 /** The footnote switches of this file alone, stored by the extension per document; unset: the global ones. */

@@ -8,7 +8,6 @@ export type Preferences = {
   customCss?: string;
   customCssDraft?: string;
   footnotes?: { links?: boolean; keywords?: boolean; words?: { word: string; text: string; on: boolean }[] };
-  docked?: { tools?: boolean; styles?: boolean };
 };
 
 /** Footnote switches of one file; unset: the global ones. */
@@ -76,13 +75,6 @@ export function sanitizePreferences(value: unknown): Preferences {
           .map(({ word, text, on }) => ({ word, text, on }))
       : undefined;
     preferences.footnotes = { ...sanitizeSwitches(footnotes), ...(words ? { words } : {}) };
-  }
-  if (typeof input.docked === "object" && input.docked !== null) {
-    const docked = input.docked as Record<string, unknown>;
-    preferences.docked = {
-      ...(typeof docked.tools === "boolean" ? { tools: docked.tools } : {}),
-      ...(typeof docked.styles === "boolean" ? { styles: docked.styles } : {}),
-    };
   }
   return preferences;
 }

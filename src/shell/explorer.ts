@@ -1,4 +1,4 @@
-// The Explorer: the opened folder as a tree, like VS Code's. Markdown files open in a tab, other files
+// The Files view: the opened folder as a tree. Markdown files open in a tab, other files
 // in their own app. Expanded folders are watched, so the tree follows changes on disk.
 import { basename, dirname, errorText, invoke, isInside, notify, samePath } from "./app";
 import { activeTab, onEditorsChanged, openFile, renamed } from "./editors";
@@ -7,7 +7,7 @@ import { icon } from "./icons";
 type Entry = { name: string; directory: boolean };
 type Row = { path: string; name: string; directory: boolean; depth: number };
 
-const tree = document.getElementById("explorer-tree")!;
+const tree = document.getElementById("files-tree")!;
 let root: string | undefined;
 const expanded = new Set<string>();
 const children = new Map<string, Entry[]>();
@@ -29,8 +29,8 @@ export async function setRoot(folder?: string): Promise<void> {
   children.clear();
   root = folder;
   selected = undefined;
-  document.getElementById("explorer-folder-name")!.textContent = folder ? basename(folder) || folder : "";
-  document.getElementById("explorer")!.classList.toggle("has-folder", Boolean(folder));
+  document.getElementById("files-folder-name")!.textContent = folder ? basename(folder) || folder : "";
+  document.getElementById("files")!.classList.toggle("has-folder", Boolean(folder));
   if (folder) { await expand(folder); }
   render();
 }
@@ -312,12 +312,12 @@ tree.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-document.getElementById("explorer-new-file")!.addEventListener("click", () => void create(false));
-document.getElementById("explorer-new-folder")!.addEventListener("click", () => void create(true));
-document.getElementById("explorer-refresh")!.addEventListener("click", () => {
+document.getElementById("files-new-file")!.addEventListener("click", () => void create(false));
+document.getElementById("files-new-folder")!.addEventListener("click", () => void create(true));
+document.getElementById("files-refresh")!.addEventListener("click", () => {
   void Promise.all([...expanded].map(load)).then(render);
 });
-document.getElementById("explorer-collapse")!.addEventListener("click", () => {
+document.getElementById("files-collapse")!.addEventListener("click", () => {
   if (root) { collapse(root); }
   void render();
 });

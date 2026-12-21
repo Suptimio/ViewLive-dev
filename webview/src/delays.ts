@@ -7,16 +7,8 @@ export const delays = {
   linkPreviewHide: 200,
   /** Leaving a table until its tools disappear (editor/preview.ts). */
   tableBarsClose: 300,
-  /** The toolbar stays this long after the pointer left the window's top edge (ui/toolbar.ts). */
-  toolbarHide: 1200,
-  /** Hovering a toolbar button until its panel opens (ui/panel.ts). */
-  panelOpen: 40,
-  /** Leaving the button or its panel until the panel closes (ui/panel.ts). */
-  panelClose: 250,
   /** Typing pause before an edit is sent to the extension (editor/editor.ts). */
   editSend: 100,
   /** Pause before changed preferences are saved, e.g. while typing CSS (host/preferences.ts). */
   preferencesSave: 300,
-  /** A theme switch here waits for the other tabs to receive it, so all change together (ui/toolbar.ts). */
-  themeSync: 10,
 };

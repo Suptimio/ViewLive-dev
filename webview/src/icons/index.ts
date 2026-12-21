@@ -46,12 +46,3 @@ export const icons = {
 };
 
 export type IconName = keyof typeof icons;
-
-/** Puts the icon named in `data-icon` in front of each such element's content (used by index.html). */
-export function renderIcons(root: ParentNode = document): void {
-  for (const element of root.querySelectorAll<HTMLElement>("[data-icon]")) {
-    const svg = icons[element.dataset.icon as IconName];
-    if (!svg) throw new Error(`Unknown icon: ${element.dataset.icon}`);
-    element.insertAdjacentHTML("afterbegin", svg);
-  }
-}

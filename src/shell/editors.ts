@@ -3,7 +3,9 @@
 // history live here, and the page only shows and edits it (messages: webview/src/host/host.ts).
 import { basename, dirname, errorText, invoke, isInside, notify, samePath } from "./app";
 import { icon } from "./icons";
-import { sanitizePreferences, sanitizeSwitches, type PageSettings } from "./preferences";
+import { sanitizePreferences, sanitizeSwitches, type PageSettings, type Preferences } from "./preferences";
+import type { FootnoteState } from "../../webview/src/ui/footnote-tools";
+import type { ToolRow } from "../../webview/src/ui/tool-menu";
 
 /** Messages from the editor pages (mirrors `ExtensionMessage` in webview/src/host/host.ts). */
 type EditorMessage =
@@ -21,7 +23,11 @@ type EditorMessage =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "shortcut"; key: string; shift: boolean; alt: boolean }
-  | { type: "focus" };
+  | { type: "focus" }
+  | { type: "tools"; rows: ToolRow[]; footnotes: FootnoteState };
+
+/** What the Tools section shows for a tab: its actions at the caret and its footnote switches. */
+export type ToolsState = { rows: ToolRow[]; footnotes: FootnoteState };
 
 /** An open file; `path` is undefined until an untitled one is saved. */
 type Doc = {
@@ -49,6 +55,8 @@ export type Tab = {
   root: string;
   /** URL of the file's folder for the page: relative images resolve against it. */
   baseUri: string;
+  /** The page's last report for the Tools section. */
+  tools?: ToolsState;
 };
 
 const editorOrigin = "viewlive://local";
@@ -69,6 +77,9 @@ const listeners = new Set<() => void>();
 export const onEditorsChanged = (listener: () => void) => listeners.add(listener);
 const changed = () => listeners.forEach((listener) => listener());
 
+let toolsListener: (() => void) | undefined;
+/** The page with the focus sent new tool state (the caret moved). */
+export const onToolsChanged = (listener: () => void) => (toolsListener = listener);
 let findListener: ((index: number, count: number) => void) | undefined;
 export const onFindResult = (listener: (index: number, count: number) => void) => (findListener = listener);
 let shortcutListener: ((key: string, shift: boolean, alt: boolean) => void) | undefined;
@@ -82,6 +93,10 @@ export const normalizeLineEndings = (text: string) => text.replace(/\r\n?/g, "\n
 export const isDirty = (doc: Doc) => (doc.path ? doc.text !== doc.saved : doc.text !== "");
 
 const post = (tab: Tab, message: unknown) => tab.frame.contentWindow?.postMessage(message, editorOrigin);
+/** A message from the Tools section or the Export button to the page of `tab`. */
+export const postTo = (tab: Tab, message: unknown) => {
+  if (tab.ready) { post(tab, message); }
+};
 /** The tabs of the file: two when it is open in both groups. */
 const views = (doc: Doc) => tabs.filter((tab) => tab.doc === doc);
 /** One tab per open file. */
@@ -99,14 +114,23 @@ export let stylesheets: string[] = (((await invoke("store-get", "stylesheets")) 
 stylesheets.forEach((file) => void invoke("watch", file));
 const reportedStylesheetErrors = new Set<string>();
 
-/** Stores the preferences sent by one tab, passes them on to the others and sets the app's theme. */
-async function savePreferences(source: Tab, value: unknown): Promise<void> {
+export const getPreferences = () => preferences;
+let preferencesListener: (() => void) | undefined;
+/** The preferences changed (in the Styles section or a page's footnote rules). */
+export const onPreferences = (listener: () => void) => (preferencesListener = listener);
+
+/** Stores the preferences, passes them on to every tab but `source` and sets the app's theme. */
+async function savePreferences(source: Tab | undefined, value: unknown): Promise<void> {
   preferences = sanitizePreferences(value);
-  // Sent before they are stored, so the other tabs change together with the one it came from.
+  // Sent before they are stored, so all tabs change together.
   for (const tab of tabs) {if (tab !== source && tab.ready) {post(tab, { type: "preferences", preferences });}}
+  preferencesListener?.();
   await invoke("set-theme", preferences.theme ?? "system");
   await invoke("store-set", "preferences", preferences);
 }
+
+/** A change made in the Styles section. */
+export const setPreferences = (patch: Preferences) => savePreferences(undefined, { ...preferences, ...patch });
 
 const getPageSettings = (doc: Doc): PageSettings => (doc.path ? sanitizeSwitches(pages[doc.path]) : {});
 
@@ -216,7 +240,9 @@ export function activateTab(tab: Tab): void {
 }
 
 function showFrames(): void {
-  for (const tab of tabs) { tab.frame.classList.toggle("active", tab === visible[tab.group]); }
+  for (const tab of tabs) {
+    tab.frame.classList.toggle("active", tab === visible[tab.group]);
+  }
   document.getElementById("editor-group")!.classList.toggle("split", Boolean(visible[1]));
 }
 
@@ -594,6 +620,10 @@ async function handle(tab: Tab, message: EditorMessage): Promise<void> {
         activeTab = tab;
         changed();
       }
+      return;
+    case "tools":
+      tab.tools = { rows: message.rows, footnotes: message.footnotes };
+      if (tab === activeTab) { toolsListener?.(); }
       return;
     case "preferences":
       await savePreferences(tab, message.preferences);

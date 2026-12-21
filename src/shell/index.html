@@ -1,10 +1,11 @@
 <!doctype html>
-<!-- The app window (src/shell/shell.ts). Each open file is an iframe in #editors (src/shell/editors.ts). -->
+<!-- The app window (src/shell/shell.ts). Each open file is an iframe in #editors (src/shell/editors.ts).
+     Inline styles only for the miniature papers of the Styles section (srcdoc frames, src/shell/styles.ts). -->
 <html lang="en">
 
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src viewlive://local;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src viewlive://local;" />
   <title>ViewLive</title>
   <link rel="stylesheet" href="shell.css" />
   <script type="module" src="shell.js"></script>
@@ -12,44 +13,73 @@
 
 <body>
   <div id="workbench">
-    <nav id="activitybar" aria-label="Views">
-      <button type="button" id="activity-explorer" class="activity" title="Explorer (Ctrl+Shift+E)" data-icon="explorer"></button>
-      <button type="button" id="activity-settings" class="activity" title="Settings (Ctrl+,)" data-icon="settings"></button>
-    </nav>
-
     <aside id="sidebar">
-      <section id="explorer" aria-label="Explorer">
-        <header class="sidebar-title">Explorer</header>
-        <div class="explorer-empty">
-          <p>You have not yet opened a folder.</p>
-          <button type="button" class="primary-button" data-command="open-folder">Open Folder</button>
-          <p>Or open single Markdown files.</p>
-          <button type="button" class="primary-button" data-command="open-file">Open File</button>
+      <header class="sidebar-head">
+        <div class="brand"><img src="icon.svg" alt="" width="22" height="22" />ViewLive</div>
+        <button type="button" class="icon-button" data-command="toggle-sidebar" title="Close the sidebar (Ctrl+B)" aria-label="Close the sidebar" data-icon="sidebar"></button>
+      </header>
+      <div class="views" role="tablist" aria-label="Sidebar">
+          <button type="button" id="view-files" class="view" role="tab" title="Files (Ctrl+Shift+E)" data-icon="files">Files</button>
+          <button type="button" id="view-tools" class="view" role="tab" title="Tools" data-icon="tools">Tools</button>
+          <button type="button" id="view-styles" class="view" role="tab" title="Styles (Ctrl+,)" data-icon="styles">Styles</button>
+      </div>
+
+      <section id="files" class="panel" aria-label="Files">
+        <div class="files-empty">
+          <span class="empty-icon" data-icon="files"></span>
+          <p class="empty-title">No folder open</p>
+          <p>Its Markdown files show up here, ready to open in tabs.</p>
+          <button type="button" class="primary-button" data-command="open-folder">Open Folder…</button>
+          <button type="button" class="secondary-button" data-command="open-file">Open File…</button>
         </div>
-        <div class="explorer-content">
+        <div class="files-content">
           <header class="section-header">
-            <span id="explorer-folder-name"></span>
+            <span class="section-icon" data-icon="files"></span>
+            <span id="files-folder-name"></span>
             <span class="section-actions">
-              <button type="button" id="explorer-new-file" class="icon-button" title="New File…" data-icon="new-file"></button>
-              <button type="button" id="explorer-new-folder" class="icon-button" title="New Folder…" data-icon="new-folder"></button>
-              <button type="button" id="explorer-refresh" class="icon-button" title="Refresh Explorer" data-icon="refresh"></button>
-              <button type="button" id="explorer-collapse" class="icon-button" title="Collapse Folders" data-icon="collapse"></button>
+              <button type="button" id="files-new-file" class="icon-button" title="New File…" data-icon="new-file"></button>
+              <button type="button" id="files-new-folder" class="icon-button" title="New Folder…" data-icon="new-folder"></button>
+              <button type="button" id="files-refresh" class="icon-button" title="Refresh" data-icon="refresh"></button>
+              <button type="button" id="files-collapse" class="icon-button" title="Collapse Folders" data-icon="collapse"></button>
             </span>
           </header>
-          <div id="explorer-tree" role="tree" aria-label="Files"></div>
+          <div id="files-tree" role="tree" aria-label="Files"></div>
         </div>
       </section>
 
-      <section id="settings" aria-label="Settings" hidden>
-        <header class="sidebar-title">Settings</header>
-        <div class="settings-body">
-          <h3>Custom stylesheets</h3>
-          <p class="setting-description">CSS files applied to every page, after the chosen style. They are reloaded while you edit them.</p>
+      <!-- Filled by tools.ts with the actions of the file that has the focus. -->
+      <section id="tools" class="panel" aria-label="Tools" hidden></section>
+
+      <section id="styles" class="panel" aria-label="Styles" hidden>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" class="theme-option" data-theme-mode="system" title="Follow the system theme" data-icon="theme-auto">Auto</button>
+          <button type="button" class="theme-option" data-theme-mode="light" data-icon="theme-light">Light</button>
+          <button type="button" class="theme-option" data-theme-mode="dark" data-icon="theme-dark">Dark</button>
+        </div>
+
+        <!-- styles.ts puts a miniature of the profile's paper into .profile-preview. -->
+        <div class="profile-actions" role="group" aria-label="Page style">
+          <button type="button" class="profile-button" data-profile="basic"><span class="profile-preview"></span>Basic</button>
+          <button type="button" class="profile-button" data-profile="github"><span class="profile-preview"></span>GitHub-like</button>
+          <button type="button" class="profile-button" data-profile="gitlab"><span class="profile-preview"></span>GitLab-like</button>
+          <button type="button" class="profile-button" data-profile="vscode"><span class="profile-preview"></span>VS Code-like</button>
+        </div>
+
+        <details id="custom-css" class="custom-css">
+          <summary data-icon="chevron">Custom CSS</summary>
+          <textarea id="custom-css-editor" spellcheck="false" aria-label="Custom CSS"></textarea>
+          <p id="custom-css-status" role="status" aria-live="polite"></p>
+          <div class="custom-css-actions">
+            <button type="button" id="reset-custom-css" title="Put the template back into the editor (applied with Apply)">Reset</button>
+            <button type="button" id="apply-custom-css" title="Use this CSS as the Custom style">Apply</button>
+          </div>
+        </details>
+
+        <div class="stylesheets">
+          <h2>Stylesheet files</h2>
+          <p>CSS files applied to every page after the chosen style, reloaded while you edit them.</p>
           <ul id="stylesheet-list"></ul>
-          <p id="stylesheet-empty" class="setting-description">No stylesheets yet.</p>
-          <button type="button" id="add-stylesheet" class="primary-button">Add CSS File…</button>
-          <h3>Theme and style</h3>
-          <p class="setting-description">Light, dark and the page style are chosen in an open file under Styles. The window follows that choice.</p>
+          <button type="button" id="add-stylesheet" class="panel-row" data-icon="add">Add CSS File…</button>
         </div>
       </section>
     </aside>
@@ -59,15 +89,22 @@
     <main id="editor-group">
       <div class="tabs-bar" data-group="0" hidden>
         <div class="tabs-row">
+          <button type="button" class="icon-button sidebar-open" data-command="toggle-sidebar" title="Open the sidebar (Ctrl+B)" aria-label="Open the sidebar" data-icon="sidebar"></button>
           <div class="tabs" role="tablist"></div>
-          <div class="tab-actions"><button type="button" class="icon-button split-button" title="Split Editor (Ctrl+\)" aria-label="Split Editor" data-icon="split"></button></div>
+          <div class="tab-actions">
+            <button type="button" class="icon-button export-button" title="Export as PDF or HTML (Ctrl+E)" aria-label="Export" data-icon="export"></button>
+            <button type="button" class="icon-button split-button" title="Split: show the file beside it (Ctrl+\)" aria-label="Split" data-icon="split"></button>
+          </div>
         </div>
         <nav class="breadcrumbs" aria-label="Path"></nav>
       </div>
       <div class="tabs-bar" data-group="1" hidden>
         <div class="tabs-row">
           <div class="tabs" role="tablist"></div>
-          <div class="tab-actions"><button type="button" class="icon-button split-button" title="Split Editor (Ctrl+\)" aria-label="Split Editor" data-icon="split"></button></div>
+          <div class="tab-actions">
+            <button type="button" class="icon-button export-button" title="Export as PDF or HTML (Ctrl+E)" aria-label="Export" data-icon="export"></button>
+            <button type="button" class="icon-button split-button" title="Split: show the file beside it (Ctrl+\)" aria-label="Split" data-icon="split"></button>
+          </div>
         </div>
         <nav class="breadcrumbs" aria-label="Path"></nav>
       </div>
@@ -84,23 +121,40 @@
       <div id="editors"></div>
       <div id="split-sash" role="separator" aria-orientation="vertical" aria-label="Resize editor groups"></div>
 
+      <button type="button" class="icon-button sidebar-open welcome-sidebar" data-command="toggle-sidebar" title="Open the sidebar (Ctrl+B)" aria-label="Open the sidebar" data-icon="sidebar"></button>
+
       <section id="welcome">
         <div class="welcome-content">
-          <img src="icon.svg" alt="" width="88" height="88" />
-          <h1>ViewLive</h1>
-          <p class="subtitle">Markdown, edited where it is rendered</p>
-          <div class="welcome-columns">
-            <div>
-              <h2>Start</h2>
-              <ul class="start-list">
-                <li><button type="button" class="link-button" data-command="new-file" data-icon="new-file">New File…</button><kbd>Ctrl+N</kbd></li>
-                <li><button type="button" class="link-button" data-command="open-file" data-icon="file">Open File…</button><kbd>Ctrl+O</kbd></li>
-                <li><button type="button" class="link-button" data-command="open-folder" data-icon="explorer">Open Folder…</button><kbd>Ctrl+Shift+O</kbd></li>
-              </ul>
-            </div>
+          <div class="welcome-intro">
+            <img src="icon.svg" alt="" width="56" height="56" />
+            <h1>ViewLive</h1>
+            <p class="subtitle">Markdown, edited where it is rendered</p>
+            <ul class="start-list">
+              <li><button type="button" data-command="new-file" data-icon="new-file">New File…</button><kbd>Ctrl+N</kbd></li>
+              <li><button type="button" data-command="open-file" data-icon="file">Open File…</button><kbd>Ctrl+O</kbd></li>
+              <li><button type="button" data-command="open-folder" data-icon="files">Open Folder…</button><kbd>Ctrl+Shift+O</kbd></li>
+            </ul>
             <div id="recent">
               <h2>Recent</h2>
               <ul id="recent-list" class="recent-list"></ul>
+            </div>
+          </div>
+          <!-- What ViewLive does: the page is rendered, only the line with the caret shows its Markdown. -->
+          <div class="welcome-sheet" aria-hidden="true">
+            <div class="sheet">
+              <p class="sheet-h1">Weekend in Lisbon</p>
+              <p>Two days, one tram pass and as many pastéis de nata as we can find.</p>
+              <p class="sheet-h2">Before we leave</p>
+              <ul class="sheet-tasks">
+                <li class="done"><span class="sheet-box"></span>Book the flat in Alfama</li>
+                <li class="raw"><span class="sheet-mark">- [ ] </span>Ride the <span class="sheet-mark">**</span><strong>tram 28</strong><span class="sheet-mark">**</span> early<span class="sheet-caret"></span></li>
+                <li><span class="sheet-box"></span>Sunset at the Miradouro</li>
+              </ul>
+              <table>
+                <tr><th>Day</th><th>Plan</th></tr>
+                <tr><td>Sat</td><td>Belém and the river</td></tr>
+                <tr><td>Sun</td><td>Sintra by train</td></tr>
+              </table>
             </div>
           </div>
         </div>
@@ -109,7 +163,7 @@
   </div>
 
   <footer id="statusbar">
-    <span id="status-folder" class="status-item"></span>
+    <span class="status-item status-folder" data-icon="files"><span id="status-folder"></span></span>
     <span id="status-message" class="status-item" aria-live="polite"></span>
     <span class="status-spacer"></span>
     <span id="status-file">
