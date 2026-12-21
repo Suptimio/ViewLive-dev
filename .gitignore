@@ -1,8 +1,5 @@
-out
 dist
 node_modules
-.vscode-test/
-*.vsix
 CLAUDE.md
 listfix.md
 release

@@ -71,7 +71,7 @@ export function onHostMessage(listener: (message: HostMessage) => void): void {
 }
 
 /** The app's shortcuts (Ctrl + these keys, src/shell/shell.ts `shortcut`): the app acts on them, not this page. */
-const appKeys = new Set(["s", "n", "o", "w", "f", "b", "e", "q", ",", "\\", "pageup", "pagedown"]);
+const appKeys = new Set(["s", "n", "o", "w", "f", "b", "e", "g", "q", ",", "\\", "pageup", "pagedown"]);
 
 // With two editor groups side by side, the app marks the one the focus went to.
 window.addEventListener("focus", () => postToHost({ type: "focus" }));

@@ -4,7 +4,7 @@
 
 ViewLive is a desktop app that opens `.md` and `.markdown` files directly as a live WYSIWYG editor. Markdown edits are written back to the file as plain Markdown. On Linux it runs as a native Wayland application (and on X11); it is built with Electron and needs no other editor.
 
-On the left is a sidebar with three sections: **Files** (the opened folder), **Tools** (the editor actions and footnote rules for the file you are working in) and **Styles** (theme, page style, custom CSS). Beside it are the open files in tabs, with a path line, a find bar and a status bar; a file can be shown in a second screen beside the first. The sidebar is closed and opened with its button or Ctrl+B. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
+On the left is a sidebar with four sections: **Files** (the opened folder), **Git** (changes, commit, history and a small terminal), **Tools** (the editor actions and footnote rules for the file you are working in) and **Styles** (theme, page style, custom CSS). Beside it are the open files in tabs, with a path line, a find bar and a status bar; a file can be shown in a second screen beside the first. The sidebar is closed and opened with its button or Ctrl+B. Files are saved with Ctrl+S, changes are undone with Ctrl+Z, and a file changed on disk while it has no unsaved changes is reloaded.
 
 ## Features
 
@@ -130,6 +130,16 @@ The shared layout can be customized through CSS variables. For example:
 }
 ```
 
+## Git
+
+The **Git** section works on the opened folder with the `git` installed on the system (the .deb recommends it). It shows the branch, the changed files (click: open, **+** / **−**: stage, unstage), a commit message with **Commit** (Ctrl+Enter; with nothing staged it commits all changes), pull and push with the number of commits to fetch or send, and the history as a graph of all branches. The branch and the number of changed files are also in the status bar.
+
+**Pull** fetches and merges what others pushed (never a rebase); the section fetches by itself when it opens, so the arrow shows how many commits are waiting. If both sides changed different files or lines, git merges them on its own and the history shows the merge. If both changed the same lines, the merge stops: the file is listed under **Conflicts**, with **Keep mine** and **Keep theirs** to take one side in one click. To combine both, open the file, keep the right lines, delete git's `<<<<<<<`, `=======` and `>>>>>>>` lines, save and press **+** (the app refuses while markers are left). Then **Commit Merge** (the message is optional) and push. **Abort Merge** goes back to how it was before the pull.
+
+To work on an existing repository, open its folder. To get one from GitHub, run `git clone <url>` in the terminal and open the new folder.
+
+Below is a small **Terminal** for everything else (`git log`, `git stash`, `git checkout -b …`): each command runs in the opened folder through your shell, its output appears above. Up and Down bring back earlier commands, Ctrl+C or the stop button ends a running one, `clear` or Ctrl+L empties the output. It is not a full terminal: commands that wait for typed input (a password, an editor, a pager) do not get any, so they end with a message instead of waiting. For pushing, use SSH keys or a git credential helper.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -142,7 +152,7 @@ The shared layout can be customized through CSS variables. For example:
 | Ctrl+PageDown / Ctrl+PageUp | Next / previous tab |
 | Ctrl+\\ | Split editor: the file in a second group beside it |
 | Ctrl+E | Export the file with the focus (PDF, HTML) |
-| Ctrl+B / Ctrl+Shift+E / Ctrl+, | Sidebar / Files / Styles |
+| Ctrl+B / Ctrl+Shift+E / Ctrl+Shift+G / Ctrl+, | Sidebar / Files / Git / Styles |
 
 ## Installing on Linux
 

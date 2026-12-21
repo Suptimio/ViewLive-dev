@@ -6,7 +6,7 @@ declare global {
   interface Window {
     app: {
       invoke(channel: string, ...args: unknown[]): Promise<unknown>;
-      on(channel: "command" | "open-paths" | "file-changed", listener: (value: unknown) => void): void;
+      on(channel: "command" | "open-paths" | "file-changed" | "terminal", listener: (value: unknown) => void): void;
     };
   }
 }

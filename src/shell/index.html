@@ -20,7 +20,8 @@
       </header>
       <div class="views" role="tablist" aria-label="Sidebar">
           <button type="button" id="view-files" class="view" role="tab" title="Files (Ctrl+Shift+E)" data-icon="files">Files</button>
-          <button type="button" id="view-tools" class="view" role="tab" title="Tools" data-icon="tools">Tools</button>
+          <button type="button" id="view-git" class="view" role="tab" title="Git (Ctrl+Shift+G)" data-icon="branch">Git</button>
+        <button type="button" id="view-tools" class="view" role="tab" title="Tools" data-icon="tools">Tools</button>
           <button type="button" id="view-styles" class="view" role="tab" title="Styles (Ctrl+,)" data-icon="styles">Styles</button>
       </div>
 
@@ -45,6 +46,40 @@
           </header>
           <div id="files-tree" role="tree" aria-label="Files"></div>
         </div>
+      </section>
+
+      <!-- Git of the opened folder and a small terminal (git.ts). -->
+      <section id="git" class="panel" aria-label="Git" hidden>
+        <div id="git-empty" class="git-empty">
+          <p id="git-note"></p>
+          <button type="button" id="git-init" class="secondary-button" hidden>Create Repository</button>
+        </div>
+        <div id="git-repo" hidden>
+          <header class="git-head">
+            <span class="git-branch" data-icon="branch"><span id="git-branch"></span></span>
+            <button type="button" id="git-pull" class="git-sync" title="Pull" data-icon="down"><span id="git-behind"></span></button>
+            <button type="button" id="git-push" class="git-sync" title="Push" data-icon="up"><span id="git-ahead"></span></button>
+            <button type="button" id="git-refresh" class="icon-button" title="Refresh" data-icon="refresh"></button>
+          </header>
+          <div class="git-card">
+            <textarea id="git-message" rows="2" placeholder="Commit message" aria-label="Commit message" spellcheck="false"></textarea>
+            <button type="button" id="git-commit" class="primary-button" title="Commit (Ctrl+Enter)">Commit</button>
+            <div id="git-changes"></div>
+          </div>
+          <details id="git-history-card" class="git-card git-fold" open>
+            <summary data-icon="chevron">History</summary>
+            <div id="git-history"></div>
+          </details>
+        </div>
+        <details id="git-terminal" class="git-card git-fold">
+          <summary data-icon="chevron">Terminal</summary>
+          <pre id="terminal-output" aria-live="polite"></pre>
+          <form id="terminal-form" class="terminal-input">
+            <span class="terminal-prompt">$</span>
+            <input id="terminal-command" type="text" spellcheck="false" autocomplete="off" placeholder="git log --oneline" aria-label="Command" />
+            <button type="button" id="terminal-stop" class="icon-button" title="Stop (Ctrl+C)" data-icon="stop" hidden></button>
+          </form>
+        </details>
       </section>
 
       <!-- Filled by tools.ts with the actions of the file that has the focus. -->
@@ -164,6 +199,7 @@
 
   <footer id="statusbar">
     <span class="status-item status-folder" data-icon="files"><span id="status-folder"></span></span>
+    <button type="button" id="status-branch" class="status-item status-branch" data-icon="branch" title="Git" hidden><span></span></button>
     <span id="status-message" class="status-item" aria-live="polite"></span>
     <span class="status-spacer"></span>
     <span id="status-file">

@@ -34,6 +34,7 @@ import {
   type Tab,
 } from "./editors";
 import { reveal, setRoot } from "./explorer";
+import { refreshGit, setGitFolder } from "./git";
 import { icon, renderIcons } from "./icons";
 import { renderStyles } from "./styles";
 import { renderTools } from "./tools";
@@ -60,6 +61,7 @@ async function openFolder(next: string | undefined): Promise<void> {
   if (next) { remember(next); }
   await setFolder(next);
   await setRoot(next);
+  setGitFolder(next);
   if (next) { showView("files"); }
   updateChrome();
 }
@@ -91,7 +93,7 @@ async function openFolderDialog(): Promise<void> {
 
 // ----- sidebar -----
 
-const views = ["files", "tools", "styles"] as const;
+const views = ["files", "git", "tools", "styles"] as const;
 type Layout = { width: number; hidden: boolean; view: (typeof views)[number] };
 const storedLayout = (await invoke("store-get", "layout")) as Partial<Layout> | undefined;
 const layout: Layout = { width: 280, hidden: false, ...storedLayout, view: views.find((view) => view === storedLayout?.view) ?? "files" };
@@ -103,6 +105,7 @@ function applyLayout(): void {
     byId(view).hidden = layout.view !== view;
     byId(`view-${view}`).setAttribute("aria-selected", String(layout.view === view));
   }
+  if (layout.view === "git") { void refreshGit(); }
   if (layout.view === "tools") { renderTools(); }
   if (layout.view === "styles") { renderStyles(); }
   void invoke("store-set", "layout", layout);
@@ -254,7 +257,7 @@ function updateChrome(): void {
   if (!activeTab && !findBar.hidden) { findBar.hidden = true; }
 
   const folderName = folder ? basename(folder) || folder : undefined;
-  const title = [doc && `${isDirty(doc) ? "● " : ""}${doc.name}`, folderName, "ViewLive"].filter(Boolean).join(" — ");
+  const title = [doc && `${isDirty(doc) ? "● " : ""}${doc.name}`, folderName, "ViewLive"].filter(Boolean).join(" - ");
   if (document.title !== title) {
     document.title = title;
     void invoke("set-title", title);
@@ -288,6 +291,13 @@ function renderCrumbs(crumbs: HTMLElement, tab: Tab | undefined): void {
 }
 
 onEditorsChanged(updateChrome);
+// Saving changes the Git state: read again shortly after.
+let gitTimer: number | undefined;
+onEditorsChanged(() => {
+  window.clearTimeout(gitTimer);
+  gitTimer = window.setTimeout(() => void refreshGit(), 400);
+});
+byId("status-branch").addEventListener("click", () => showView("git"));
 onReveal((target) => {
   showView("files");
   void reveal(target);
@@ -309,6 +319,7 @@ const commands: Record<string, () => unknown> = {
   find: openFind,
   export: () => exportFile(),
   "show-files": () => showView("files"),
+  "show-git": () => showView("git"),
   "show-tools": () => showView("tools"),
   "show-styles": () => showView("styles"),
   "toggle-sidebar": () => {
@@ -348,6 +359,8 @@ function shortcut(key: string, shift: boolean, alt: boolean): string | undefined
       return shift ? "open-folder" : "open-file";
     case "e":
       return shift ? "show-files" : "export";
+    case "g":
+      return shift ? "show-git" : undefined;
     default:
       return { n: "new-file", w: "close-editor", f: "find", b: "toggle-sidebar", q: "close-window", ",": "show-styles", "\\": "split-editor", pagedown: "next-editor", pageup: "previous-editor" }[key];
   }

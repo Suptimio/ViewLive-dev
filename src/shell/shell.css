@@ -204,6 +204,7 @@ svg .filled {
 #sidebar {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
 }
 
@@ -228,7 +229,7 @@ svg .filled {
 .views {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 2px;
   margin: 4px 8px 12px 12px;
   padding: 3px;
@@ -241,9 +242,9 @@ svg .filled {
   min-width: 0;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   height: 28px;
-  padding: 0 4px;
+  padding: 0 2px;
   border: 0;
   border-radius: var(--ui-radius);
   background: transparent;
@@ -994,6 +995,458 @@ svg .filled {
   background: color-mix(in srgb, var(--ui-foreground) 86%, var(--ui-surface));
 }
 
+
+/* ----- Git (git.ts): branch, changes, history, terminal ----- */
+
+:root {
+  --git-added: #15803d;
+  --git-changed: #b45309;
+  --lane-0: var(--ui-accent);
+  --lane-1: #b45309;
+  --lane-2: #15803d;
+  --lane-3: #be185d;
+  --lane-4: #0e7490;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --git-added: #4cc38a;
+    --git-changed: #e3b341;
+    --lane-1: #e3b341;
+    --lane-2: #4cc38a;
+    --lane-3: #f472b6;
+    --lane-4: #22d3ee;
+  }
+}
+
+#git {
+  padding: 0 8px var(--panel-inset) 12px;
+}
+
+#git.busy {
+  cursor: progress;
+}
+
+.git-empty {
+  padding: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+
+#git-note {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.git-empty .secondary-button {
+  margin-top: 12px;
+}
+
+.git-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding-left: 8px;
+}
+
+.git-branch {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.git-branch svg {
+  color: var(--ui-accent);
+}
+
+#git-branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pull and push: the arrow, with the number of commits when there are some. */
+.panel .git-sync {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--ui-radius);
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel .git-sync:hover {
+  background: var(--ui-hover);
+  color: var(--ui-foreground);
+}
+
+.git-sync:has(span:not(:empty)) {
+  color: var(--ui-accent);
+}
+
+.git-card {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  box-shadow: 0 1px 2px var(--ui-shadow-soft);
+}
+
+#git-message {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font: inherit;
+  outline: none;
+  user-select: text;
+}
+
+#git-message:focus {
+  border-color: var(--ui-accent);
+}
+
+#git-commit:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.panel h3.git-group {
+  margin: 16px 0 4px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.panel .git-clean {
+  margin-top: 12px;
+  text-align: center;
+}
+
+.git-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 16px;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.git-change:hover {
+  background: var(--ui-hover);
+}
+
+.panel .git-file {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.git-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.git-dir {
+  overflow: hidden;
+  color: var(--ui-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.git-change .icon-button {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+
+.git-change:hover .icon-button,
+.git-change .icon-button:focus-visible {
+  opacity: 1;
+}
+
+.git-letter {
+  font: 600 11px/1 ui-monospace, "SF Mono", Consolas, monospace;
+  text-align: center;
+}
+
+.letter-M,
+.letter-T {
+  color: var(--git-changed);
+}
+
+.letter-A,
+.letter-U {
+  color: var(--git-added);
+}
+
+.letter-D,
+.letter-conflict {
+  color: var(--ui-error);
+}
+
+/* A merge that waits for the conflicts to be solved. */
+.git-merge {
+  margin-top: 12px;
+  padding: 10px 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--git-changed) 45%, transparent);
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, var(--git-changed) 10%, transparent);
+}
+
+.panel .git-merge p {
+  color: var(--ui-foreground);
+}
+
+.git-merge .secondary-button {
+  height: 30px;
+}
+
+/* Under a conflict: take one side in one click. */
+.git-choices {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+
+.panel .git-choices button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  font-size: 12px;
+}
+
+.panel .git-choices button:hover {
+  background: var(--ui-hover);
+}
+
+.letter-R,
+.letter-C {
+  color: var(--ui-accent);
+}
+
+/* History and Terminal fold like Custom CSS. */
+.git-fold {
+  padding: 4px 12px;
+}
+
+.git-fold summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius);
+  font-weight: 600;
+  list-style: none;
+}
+
+.git-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.git-fold summary:hover {
+  background: var(--ui-hover);
+}
+
+.git-fold summary > svg {
+  color: var(--ui-muted);
+  transition: transform 160ms var(--ui-ease);
+}
+
+.git-fold[open] summary > svg {
+  transform: rotate(180deg);
+}
+
+.git-fold[open] {
+  padding-bottom: 12px;
+}
+
+/* git's graph in one monospace column; every lane has its color, the commit is a dot. */
+#git-history {
+  max-height: 360px;
+  margin-top: 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.git-commit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.git-graph {
+  flex: none;
+  font: 15px/18px ui-monospace, "SF Mono", "DejaVu Sans Mono", Consolas, monospace;
+  white-space: pre;
+}
+
+.lane-0 { color: var(--lane-0); }
+.lane-1 { color: var(--lane-1); }
+.lane-2 { color: var(--lane-2); }
+.lane-3 { color: var(--lane-3); }
+.lane-4 { color: var(--lane-4); }
+
+.git-ref {
+  flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+}
+
+.git-ref.head {
+  border-color: transparent;
+  background: var(--ui-selected);
+  color: var(--ui-accent);
+}
+
+.git-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The terminal: output above, the command line below. */
+#terminal-output {
+  height: 180px;
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--ui-radius);
+  background: var(--ui-desk);
+  font: 12px/18px ui-monospace, "SF Mono", "DejaVu Sans Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  scrollbar-width: thin;
+}
+
+.terminal-command {
+  color: var(--ui-accent);
+}
+
+.terminal-stderr {
+  color: var(--ui-muted);
+}
+
+.terminal-error {
+  color: var(--ui-error);
+}
+
+.terminal-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-background);
+}
+
+.terminal-input:focus-within {
+  border-color: var(--ui-accent);
+}
+
+.terminal-prompt {
+  color: var(--ui-accent);
+  font: 600 12px ui-monospace, "SF Mono", Consolas, monospace;
+}
+
+#terminal-command {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ui-foreground);
+  font: 12px ui-monospace, "SF Mono", "DejaVu Sans Mono", Consolas, monospace;
+  outline: none;
+  user-select: text;
+}
+
+#terminal-stop {
+  width: 24px;
+  height: 24px;
+  color: var(--ui-error);
+}
+
+/* Buttons in the sidebar sections keep their look (".panel button" resets the others). */
+.panel .primary-button {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.panel .primary-button:hover {
+  background: color-mix(in srgb, var(--ui-accent) 88%, var(--ui-foreground));
+}
+
+.panel .secondary-button {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+
+.panel .secondary-button:hover {
+  background: var(--ui-hover);
+}
+
+/* The branch in the status bar opens the Git section. */
+.status-branch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-branch:hover {
+  background: var(--ui-hover);
+  color: var(--ui-foreground);
+}
+
+.status-branch svg {
+  width: 14px;
+  height: 14px;
+}
 
 /* ----- screens: one, or two side by side (split); each has its tabs, the pages share #editors ----- */
 

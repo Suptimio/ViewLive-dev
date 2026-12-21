@@ -6,6 +6,7 @@
 // viewlive://local/file/...   files below an opened folder (images, videos of the document)
 // Editor and files share one origin, like VS Code's webview resources (the export embeds them).
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell } from "electron";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, renameSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import * as os from "node:os";
@@ -192,6 +193,67 @@ function unwatchFile(file: string): void {
   watchers.delete(file);
 }
 
+// ----- git and the terminal of the Git section (src/shell/git.ts) -----
+
+/** Git and terminal commands never wait for typed input: no password prompt, no pager, no editor. */
+const commandEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat", PAGER: "cat", GIT_EDITOR: "true", TERM: "dumb" };
+
+type GitResult = { code: number; stdout: string; stderr: string };
+
+/** Runs git with `args` in `cwd`; a failing command is a result (code, its message), not an error. */
+function runGit(cwd: string, args: string[]): Promise<GitResult> {
+  if (!Array.isArray(args) || !args.every((arg) => typeof arg === "string")) { throw new Error("Invalid git arguments."); }
+  return new Promise((resolve) => {
+    execFile("git", args, { cwd, env: commandEnv, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+      const code = error ? (typeof error.code === "number" ? error.code : -1) : 0;
+      // -1: git itself could not be started (not installed).
+      resolve({ code, stdout, stderr: code === -1 ? String(error?.message) : stderr });
+    });
+  });
+}
+
+/** The terminal's command (one at a time); its output goes to the shell as "terminal" events. */
+let terminal: ChildProcess | undefined;
+
+function runCommand(cwd: string, command: string): void {
+  if (terminal) { throw new Error("A command is still running."); }
+  const windows = process.platform === "win32";
+  const child = spawn(
+    windows ? "cmd.exe" : process.env.SHELL || "/bin/sh",
+    windows ? ["/d", "/s", "/c", command] : ["-c", command],
+    // Its own process group, so Stop also ends what the shell started.
+    { cwd, env: commandEnv, stdio: ["ignore", "pipe", "pipe"], detached: !windows, windowsVerbatimArguments: windows },
+  );
+  terminal = child;
+  const send = (value: { data?: string; error?: boolean; exit?: number | string }) => window?.webContents.send("terminal", value);
+  let ended = false;
+  const end = (exit: number | string) => {
+    if (ended) { return; }
+    ended = true;
+    if (terminal === child) { terminal = undefined; }
+    send({ exit });
+  };
+  child.stdout!.setEncoding("utf8");
+  child.stderr!.setEncoding("utf8");
+  child.stdout!.on("data", (data: string) => send({ data }));
+  child.stderr!.on("data", (data: string) => send({ data, error: true }));
+  child.on("error", (error) => {
+    send({ data: `${error.message}\n`, error: true });
+    end(-1);
+  });
+  child.on("close", (code, signal) => end(code ?? signal ?? -1));
+}
+
+function stopCommand(): void {
+  if (!terminal?.pid) { return; }
+  try {
+    if (process.platform === "win32") { terminal.kill(); }
+    else { process.kill(-terminal.pid, "SIGTERM"); }
+  } catch {
+    // Ended already.
+  }
+}
+
 /** Everything the shell may ask for (preload.ts passes the calls through). */
 const handlers: Record<string, (...args: never[]) => unknown> = {
   "read-text": (file: string) => readFile(file, "utf8"),
@@ -212,6 +274,9 @@ const handlers: Record<string, (...args: never[]) => unknown> = {
       .map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
   },
   "list-files": listFiles,
+  git: runGit,
+  "terminal-run": runCommand,
+  "terminal-stop": stopCommand,
   join: (...parts: string[]) => path.join(...parts),
   home: () => os.homedir(),
   /** Lets the editor pages load files below `root`; returns the URL of the folder `folder` for them. */
@@ -319,6 +384,7 @@ function buildMenu(): Menu {
       label: "&View",
       submenu: [
         { label: "Files", accelerator: "CmdOrCtrl+Shift+E", ...noKey, click: command("show-files") },
+        { label: "Git", accelerator: "CmdOrCtrl+Shift+G", ...noKey, click: command("show-git") },
         { label: "Tools", click: command("show-tools") },
         { label: "Styles", accelerator: "CmdOrCtrl+,", ...noKey, click: command("show-styles") },
         { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", ...noKey, click: command("toggle-sidebar") },
@@ -413,6 +479,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", () => {
+    stopCommand();
     if (storeTimer) { flushStore(); }
   });
 }
