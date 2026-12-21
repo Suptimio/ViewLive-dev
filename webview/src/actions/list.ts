@@ -148,7 +148,8 @@ function caretOffset(editor: EditorContext): number | undefined {
 function sortAction(mode: ListSortMode, id: string, label: string, hint: string, icon: string): EditorAction {
   return {
     id,
-    group: "List",
+    group: "Lists",
+    tool: "Sort list",
     label,
     hint,
     icon,
@@ -167,7 +168,7 @@ function sortAction(mode: ListSortMode, id: string, label: string, hint: string,
 }
 
 export const listActions: EditorAction[] = [
-  sortAction("alphabetical", "sort-list-az", "Sort list A → Z", "apple, banana, cherry", icons["sort-az"]),
-  sortAction("reverse", "sort-list-za", "Sort list Z → A", "cherry, banana, apple", icons["sort-za"]),
-  sortAction("numerical", "sort-list-numbers", "Sort list by number", "2 eggs, 10 apples", icons["sort-numbers"]),
+  sortAction("alphabetical", "sort-list-az", "A → Z", "apple, banana, cherry", icons["sort-az"]),
+  sortAction("reverse", "sort-list-za", "Z → A", "cherry, banana, apple", icons["sort-za"]),
+  sortAction("numerical", "sort-list-numbers", "By number", "2 eggs, 10 apples", icons["sort-numbers"]),
 ];

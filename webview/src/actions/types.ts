@@ -16,9 +16,11 @@ export type EditorContext = {
 /** An entry of the tool menu (ui/tool-menu.ts). */
 export type EditorAction = {
   id: string;
-  /** Menu section the action is listed under, e.g. "Insert" or "List". */
+  /** Folding category the action is listed under, e.g. "Lists" or "Tables". */
   group: string;
   label: string;
+  /** Actions with the same tool share one row that opens them in a small menu, e.g. "Sort list". */
+  tool?: string;
   /** Tiny example of the result, shown as its tooltip. */
   hint: string;
   /** Inline SVG markup (24x24 viewBox, stroke = currentColor). */

@@ -10,7 +10,9 @@ export type TableAlign = "left" | "center" | "right";
 export type TableEdit =
   | { action: TableResizeAction }
   | { action: "align"; column: number; align: TableAlign }
-  | { action: "sort"; column: number; mode: ListSortMode };
+  | { action: "sort"; column: number; mode: ListSortMode }
+  /** `row`: 0 the header, 1 the first body row. */
+  | { action: "sort-columns"; row: number; mode: ListSortMode };
 
 /** Splits a table row into trimmed cells, respecting escaped pipes (`\|`). */
 export function tableCells(line: string): string[] {
@@ -57,9 +59,9 @@ export function resizeTable(source: string, action: TableResizeAction): string {
   return `${lines.join("\n")}${trailingNewline ? "\n" : ""}`;
 }
 
-/** Returns the table source with a column aligned or the rows sorted, else resized. */
+/** Returns the table source with a column aligned or the rows or columns sorted, else resized. */
 export function editTable(source: string, edit: TableEdit): string {
-  if (edit.action !== "align" && edit.action !== "sort") return resizeTable(source, edit.action);
+  if (edit.action !== "align" && edit.action !== "sort" && edit.action !== "sort-columns") return resizeTable(source, edit.action);
   const trailingNewline = source.endsWith("\n");
   const lines = source.split("\n");
   if (trailingNewline) lines.pop();
@@ -73,6 +75,17 @@ export function editTable(source: string, edit: TableEdit): string {
     cells[edit.column] =
       edit.align === "left" ? `:${dashes}` : edit.align === "center" ? `:${dashes}:` : `${dashes}:`;
     lines[1] = `| ${cells.join(" | ")} |`;
+  } else if (edit.action === "sort-columns") {
+    // Whole columns move, the delimiter row's alignment with them. The first column names the rows
+    // and stays, as the header row does when rows are sorted.
+    const keys = tableCells(lines[edit.row === 0 ? 0 : edit.row + 1] ?? "");
+    const width = tableCells(lines[0] ?? "").length;
+    const order = [0, ...Array.from({ length: width - 1 }, (_, index) => index + 1)
+      .sort((a, b) => compareText(edit.mode, keys[a] ?? "", keys[b] ?? "") || a - b)];
+    for (const [index, line] of lines.entries()) {
+      const cells = tableCells(line);
+      lines[index] = `| ${[...order.map((column) => cells[column] ?? ""), ...cells.slice(width)].join(" | ")} |`;
+    }
   } else {
     // Whole lines move, so every row keeps its cells together. Stable: equal rows keep their order.
     const { column, mode } = edit;
@@ -92,8 +105,8 @@ const emptyTable = "|  |  |\n| --- | --- |\n|  |  |";
 /** Tool menu entry: inserts an empty table at the selection (or at the end), caret after it. */
 export const insertTableAction: EditorAction = {
   id: "insert-table",
-  group: "Insert",
-  label: "Table",
+  group: "Tables",
+  label: "Insert table",
   hint: "| A | B |",
   icon: icons.table,
   run(editor) {

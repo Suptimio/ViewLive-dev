@@ -9,7 +9,6 @@ import copy from "./copy.svg?raw";
 import edit from "./edit.svg?raw";
 import exportIcon from "./export.svg?raw";
 import imageMissing from "./image-missing.svg?raw";
-import info from "./info.svg?raw";
 import pin from "./pin.svg?raw";
 import remove from "./remove.svg?raw";
 import sortAz from "./sort-az.svg?raw";
@@ -33,7 +32,6 @@ export const icons = {
   edit,
   export: exportIcon,
   "image-missing": imageMissing,
-  info,
   pin,
   remove,
   "sort-az": sortAz,

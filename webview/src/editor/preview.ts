@@ -404,20 +404,22 @@ export function patchPreview(
       return button;
     });
 
-    // Left of the table, as high as it: sort the rows by a column.
-    const sortToggle = barButton("sort-az", "Sort rows", () => setSortMenu(sortMenu.hidden === true));
+    // Left of the table, as high as it: sort the rows by a column or the columns by a row.
+    const sortToggle = barButton("sort-az", "Sort rows or columns", () => setSortMenu(sortMenu.hidden === true));
     sortToggle.setAttribute("aria-expanded", "false");
     tableBar("table-sort-bar").append(sortToggle);
-    // One menu with everything in view: "Sort by [column ▾] [order ▾] [Sort]". The orders
-    // offered follow the column's content (numbers: ascending/descending, text: A-Z/Z-A).
+    // One menu with everything in view: "Sort [rows ▾] by [column ▾] [order ▾] [Sort]". The orders
+    // offered follow the content of that column or row (numbers: ascending/descending, text: A-Z/Z-A).
     const sortMenu = document.createElement("span");
     sortMenu.className = "table-sort-menu";
     sortMenu.hidden = true;
-    // "number" when every filled body cell of the column holds a number, else "text".
-    const columnKind = (column: number) => {
-      const values = [...table.rows]
-        .slice(1)
-        .map((row) => (row.cells[column] ? plainText(row.cells[column]) : "").replace(/[\u200B*_`~]/g, "").trim())
+    // "number" when every filled cell that is sorted by holds a number, else "text": the body cells of
+    // a column, the cells of a row but the first (that column stays).
+    const sortedCells = (key: number) =>
+      byColumns() ? [...table.rows[key].cells].slice(1) : [...table.rows].slice(1).map((row) => row.cells[key]);
+    const keyKind = (key: number) => {
+      const values = sortedCells(key)
+        .map((cell) => (cell ? plainText(cell) : "").replace(/[\u200B*_`~]/g, "").trim())
         .filter(Boolean);
       return values.length && values.every((value) => numberCell.test(value)) ? "number" : "text";
     };
@@ -432,43 +434,55 @@ export function patchPreview(
     };
     const title = document.createElement("span");
     title.className = "table-sort-title";
-    title.textContent = "Sort by";
-    const columnChoice = dropdown("Column");
+    title.textContent = "Sort";
+    const axisChoice = dropdown("Rows or columns");
+    axisChoice.select.append(new Option("rows", "rows"), new Option("columns", "columns"));
+    const byColumns = () => axisChoice.select.value === "columns";
+    const by = document.createElement("span");
+    by.className = "table-sort-title";
+    by.textContent = "by";
+    const keyChoice = dropdown("Column");
     const orderChoice = dropdown("Order");
+    // The columns (by their header) to sort the rows by, or the rows (by their first cell) to sort the columns by.
+    const fillKeys = (keep: number) => {
+      const keys = byColumns()
+        ? [...table.rows].map((row, index) => (row.cells[0] ? plainText(row.cells[0]).trim() : "") || `row ${index + 1}`)
+        : headerCells.map((cell, index) => plainText(cell).trim() || `column ${index + 1}`);
+      keyChoice.select.setAttribute("aria-label", byColumns() ? "Row" : "Column");
+      keyChoice.select.replaceChildren(...keys.map((label, index) => new Option(label, String(index))));
+      keyChoice.select.selectedIndex = Math.min(keep, keys.length - 1);
+      fillOrders();
+    };
+    axisChoice.select.addEventListener("change", () => fillKeys(0));
     // Offers the orders that fit the chosen column.
     const fillOrders = () => {
       // Keep the direction (first = ascending, second = descending) when the column changes.
       const direction = Math.max(0, orderChoice.select.selectedIndex);
-      const kind = columnKind(Number(columnChoice.select.value));
+      const kind = keyKind(Number(keyChoice.select.value));
       orderChoice.select.replaceChildren(...sortOrders[kind].map(({ mode, label }) => new Option(label, mode)));
       orderChoice.select.selectedIndex = direction;
     };
-    columnChoice.select.addEventListener("change", fillOrders);
+    keyChoice.select.addEventListener("change", fillOrders);
     const apply = document.createElement("button");
     apply.type = "button";
     apply.className = "table-sort-apply";
     apply.textContent = "Sort";
-    // Sorts by the chosen column and order; the menu closes.
+    // Sorts by the chosen column or row and order; the menu closes.
     const sortNow = () => {
-      const column = Number(columnChoice.select.value);
+      const key = Number(keyChoice.select.value);
       const mode = orderChoice.select.value as ListSortMode;
       setSortMenu(false);
-      edit({ action: "sort", column, mode });
+      edit(byColumns() ? { action: "sort-columns", row: key, mode } : { action: "sort", column: key, mode });
     };
     apply.addEventListener("click", sortNow);
-    sortMenu.append(title, columnChoice.frame, orderChoice.frame, apply);
-    // Opens the sort menu (filled, column field focused) or closes it.
+    sortMenu.append(title, axisChoice.frame, by, keyChoice.frame, orderChoice.frame, apply);
+    // Opens the sort menu (filled, column/row field focused) or closes it.
     const setSortMenu = (open: boolean) => {
       sortMenu.hidden = !open;
       sortToggle.setAttribute("aria-expanded", String(open));
       if (open) {
-        const column = Math.max(0, columnChoice.select.selectedIndex);
-        columnChoice.select.replaceChildren(
-          ...headerCells.map((cell, index) => new Option(plainText(cell).trim() || `column ${index + 1}`, String(index))),
-        );
-        columnChoice.select.selectedIndex = column;
-        fillOrders();
-        columnChoice.select.focus({ preventScroll: true });
+        fillKeys(Math.max(0, keyChoice.select.selectedIndex));
+        keyChoice.select.focus({ preventScroll: true });
       }
     };
     sortMenu.addEventListener("keydown", (event) => {

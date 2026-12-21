@@ -2,7 +2,7 @@
 import type { Stylesheet } from "../host/host";
 import type { Preferences } from "../host/preferences";
 import { isRenderProfile, setRenderProfile, type RenderProfile } from "../paper/profiles";
-import { basicCss, customCssTemplate, profileCss, syntaxNames } from "../paper/presets";
+import { basicCss, customCssTemplate, profileCss } from "../paper/presets";
 import { byId, query } from "./dom";
 import { keepPlace } from "./keep-place";
 
@@ -235,12 +235,6 @@ export function setupStyleMenu(initial: Preferences, onChange: () => void): Styl
 
   setRenderProfile(activeProfile);
   cssEditor.value = cssDraft;
-  byId("custom-css-info").title = [
-    "Basic plus the CSS here. Change a value or add any CSS, then press Apply; a profile above switches back.",
-    'Markdown elements carry data-syntax, e.g. [data-syntax="atx_heading"] { color: teal; }',
-    'A name ending in "_" starts several: [data-syntax^="list_marker_"]',
-    `Names: ${syntaxNames.join(", ")}`,
-  ].join("\n");
   applyStylesheets();
   updateProfileButtons();
 

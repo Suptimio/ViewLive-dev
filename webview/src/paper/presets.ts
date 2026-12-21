@@ -52,9 +52,6 @@ function hooks(): string[] {
 
 const indented = (lines: string[]) => lines.map((line) => `  ${line}`).join("\n");
 
-/** Markdown element names the CSS can match with [data-syntax="..."] (listed in the editor's hint). */
-export const syntaxNames = [...new Set([...syntaxStyleSource.matchAll(/data-syntax\^?="(\w+)"/g)].map((match) => match[1]))].sort();
-
 // A hook whose fallback reads a theme color (--muted, ...) goes on .paper, where those colors are declared.
 const [themedHooks, rootHooks] = [hooks().filter((line) => line.includes("var(")), hooks().filter((line) => !line.includes("var("))];
 

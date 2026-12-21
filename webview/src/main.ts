@@ -62,7 +62,7 @@ setupExporter(
 const editorElement = byId("editor");
 try {
   const editor = createEditor(editorElement, await createMarkdown());
-  const refreshTools = setupToolMenu(byId("tool-panel-items"), editor, [insertTableAction, ...listActions]);
+  const refreshTools = setupToolMenu(byId("tool-panel-items"), editor, [...listActions, insertTableAction]);
   setupPanel(byId("tool-panel-toggle"), byId("tool-panel"), refreshTools);
   setupLinks(editorElement);
   setupLinkCompletion(editorElement, editor);
