@@ -1,5 +1,5 @@
 // Messaging with the extension host (src/extension.ts). The VS Code API may only be acquired once.
-import type { Preferences } from "./preferences";
+import type { PageSettings, Preferences } from "./preferences";
 
 /** A custom stylesheet file (setting `viewlive.customStylesheets`). */
 export type Stylesheet = { name: string; text: string };
@@ -10,7 +10,9 @@ export type HostMessage =
   | { type: "stylesheets"; stylesheets: Stylesheet[] }
   | { type: "preferences"; preferences: Preferences }
   | { type: "markdown-file"; id: number; text?: string; baseUri?: string; error?: string }
-  | { type: "files"; files: string[] };
+  | { type: "files"; files: string[] }
+  | { type: "page-settings"; settings: PageSettings }
+  | { type: "shown" };
 
 /** The new document text; `previousText` is what it was based on (the host checks it). */
 export type EditMessage = { type: "edit"; previousText: string; text: string };
@@ -25,7 +27,8 @@ export type ExtensionMessage =
   | { type: "preferences"; preferences: Preferences }
   | { type: "open-link"; href: string }
   | { type: "read-markdown"; id: number; href: string }
-  | { type: "list-files" };
+  | { type: "list-files" }
+  | { type: "page-settings"; settings: PageSettings };
 
 /** Provided by VS Code inside the webview. */
 declare function acquireVsCodeApi(): {

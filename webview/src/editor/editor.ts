@@ -210,12 +210,15 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   }
 
   /** A change made here: render it and send it to the host. */
+  /** Told about every local change (EditorContext.onChange). */
+  const changeListeners: ((previous: string) => void)[] = [];
   function localChange(source = readEditorText(editor), selection = readSelection(editor)): void {
     if (editor.contentEditable !== "true") return;
     const previousText = currentSource;
     if (source === previousText) return;
     update(source, selection);
     sendEdit(previousText, source);
+    for (const listener of changeListeners) listener(previousText);
   }
 
   /** Shows a fatal error instead of the document; editing stops. */
@@ -728,7 +731,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
   // Not while a text field takes the focus (the custom CSS): the caret put back after the re-render would
   // give the editor its focus again. "selectionchange" re-renders once the caret is in the field.
   editor.addEventListener("blur", (event) => {
-    if (!(event.relatedTarget instanceof Element && event.relatedTarget.matches("textarea, input"))) syncActiveLine();
+    if (!(event.relatedTarget instanceof Element && event.relatedTarget.matches("textarea, input, select"))) syncActiveLine();
   });
   // A formula drawn under its source ("$$") has one more caret position on the line of the drawing,
   // behind it: → at the formula's end and ↓ on its last line would stop there (the formula closes,
@@ -842,6 +845,9 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     replace(start, end, text, caret) {
       if (document.activeElement !== editor) editor.focus({ preventScroll: true });
       replaceText(start, end, text, caret);
+    },
+    onChange(listener) {
+      changeListeners.push(listener);
     },
   };
 }

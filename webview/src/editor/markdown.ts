@@ -644,6 +644,18 @@ export async function createMarkdown() {
           ? { type: node.type, children: children(node, node.children) }
           : source.slice(coveredUntil, node.endIndex);
       }
+      // "[^label]: one-word-or-URL" parses as a link reference definition; it is a footnote definition
+      // (footnotes.ts), drawn like one with more text: a paragraph with the number, the label hidden.
+      if (node.type === "link_reference_definition" && footnoteDefinitions.has(node.startIndex + (/^[ \t]*/.exec(node.text)?.[0].length ?? 0))) {
+        const end = node.startIndex + node.text.trimEnd().length;
+        return {
+          type: "paragraph",
+          children: [
+            { type: "inline", children: attachDefinitionColons(linkBareUrls(inline(node.startIndex, end))) },
+            source.slice(end, node.endIndex),
+          ].filter((child) => child !== ""),
+        };
+      }
       // Half-typed "# " or "- " is a parse error: already shown as heading / list.
       if (node.type === "ERROR") {
         const pending = source.slice(node.startIndex, node.endIndex);

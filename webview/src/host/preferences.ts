@@ -1,9 +1,10 @@
-// Global style preferences (theme, profile, custom CSS), shared by every ViewLive tab.
+// Global preferences (theme, profile, custom CSS, footnote rules), shared by every ViewLive tab.
 // The extension stores them in globalState, injects them into the page and relays changes.
 import { delays } from "../delays";
 import { getPanelState, onHostMessage, postToHost, setPanelState } from "./host";
 import type { RenderProfile } from "../paper/profiles";
 import type { ThemeMode } from "../paper/theme";
+import type { Keyword } from "../actions/footnotes";
 
 /** Mirrors `Preferences` in src/extension.ts. */
 export type Preferences = {
@@ -13,7 +14,14 @@ export type Preferences = {
   customCss?: string;
   /** The CSS editor's text when it was changed but not applied. */
   customCssDraft?: string;
+  /** Automatic footnotes (actions/footnotes.ts) on every page that has no own setting, and the keywords. */
+  footnotes?: { links?: boolean; keywords?: boolean; words?: Keyword[] };
+  /** Panels kept open beside the paper, in every tab. */
+  docked?: { tools?: boolean; styles?: boolean };
 };
+
+/** The footnote switches of this file alone, stored by the extension per document; unset: the global ones. */
+export type PageSettings = { links?: boolean; keywords?: boolean };
 
 /** The global preferences injected by the extension win over this panel's own state. */
 export function readSavedPreferences(): Preferences {

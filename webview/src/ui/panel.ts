@@ -6,16 +6,27 @@ import { keepPlace } from "./keep-place";
 
 type PanelState = "closed" | "peek" | "docked";
 
-/** Wires `panel` to its button `toggle`; `onOpen` runs whenever it appears. */
-export function setupPanel(toggle: HTMLElement, panel: HTMLElement, onOpen?: () => void): void {
+/**
+ * Wires `panel` to its button `toggle`; `onOpen` runs whenever it appears. Docked (kept open) is shared
+ * by every tab: it starts as `docked`, `onDock` tells about each change made here. Returns the function
+ * that docks or closes it for a change made in another tab.
+ */
+export function setupPanel(
+  toggle: HTMLElement,
+  panel: HTMLElement,
+  onOpen?: () => void,
+  docked = false,
+  onDock?: (docked: boolean) => void,
+): (docked: boolean) => void {
   const pin = query<HTMLButtonElement>(".panel-pin", panel);
   let state: PanelState = "closed";
   let timer: number | undefined;
 
-  function setState(next: PanelState): void {
+  function setState(next: PanelState, notify = true): void {
     window.clearTimeout(timer);
     if (next === state) return;
     const opens = state === "closed";
+    if (notify && (state === "docked") !== (next === "docked")) onDock?.(next === "docked");
     state = next;
     if (next === "peek") {
       const button = toggle.getBoundingClientRect();
@@ -61,4 +72,10 @@ export function setupPanel(toggle: HTMLElement, panel: HTMLElement, onOpen?: () 
     setState("closed");
     if (focused) toggle.focus();
   });
+
+  if (docked) setState("docked", false);
+  return (dock) => {
+    if (dock) setState("docked", false);
+    else if (state === "docked") setState("closed", false);
+  };
 }

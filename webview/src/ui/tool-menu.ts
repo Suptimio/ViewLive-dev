@@ -2,6 +2,23 @@
 import type { EditorAction, EditorContext } from "../actions/types";
 import { icons } from "../icons";
 
+/** Adds a folding category titled `name` to the Tools panel; returns its body and the note line in it. */
+export function addCategory(root: HTMLElement, name: string): { body: HTMLElement; note: HTMLElement } {
+  const details = document.createElement("details");
+  details.className = "tool-category";
+  const summary = document.createElement("summary");
+  summary.innerHTML = icons.chevron;
+  summary.append(name);
+  // Why the category's actions can't be used right now.
+  const note = document.createElement("p");
+  const body = document.createElement("div");
+  body.className = "tool-category-body";
+  body.append(note);
+  details.append(summary, body);
+  root.append(details);
+  return { body, note };
+}
+
 /**
  * Fills `root` with `actions`: one folding category per `action.group`, in the given order. Actions sharing
  * a `tool` are one row that opens them in a small menu next to it.
@@ -28,19 +45,7 @@ export function setupToolMenu(root: HTMLElement, editor: EditorContext, actions:
   for (const action of actions) {
     let category = categories.get(action.group);
     if (!category) {
-      const details = document.createElement("details");
-      details.className = "tool-category";
-      const summary = document.createElement("summary");
-      summary.innerHTML = icons.chevron;
-      summary.append(action.group);
-      // Why the category's actions can't be used right now.
-      const note = document.createElement("p");
-      const body = document.createElement("div");
-      body.className = "tool-category-body";
-      body.append(note);
-      details.append(summary, body);
-      root.append(details);
-      category = { body, note };
+      category = addCategory(root, action.group);
       categories.set(action.group, category);
     }
 
@@ -102,8 +107,11 @@ export function setupToolMenu(root: HTMLElement, editor: EditorContext, actions:
     }
   }
 
-  // Keep the caret in the editor: pressing a menu button must not move focus/selection.
-  root.addEventListener("pointerdown", (event) => event.preventDefault());
+  // Keep the caret in the editor: pressing a menu button must not move focus/selection. Text fields
+  // and dropdowns need the focus to be used.
+  root.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Element && event.target.closest('input:not([type="checkbox"]), select'))) event.preventDefault();
+  });
   // The actions follow the caret (after the editor has handled its move).
   let frame = 0;
   document.addEventListener("selectionchange", () => {

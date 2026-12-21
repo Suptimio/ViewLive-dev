@@ -23,29 +23,44 @@ import { setupStyleMenu } from "./ui/style-menu";
 import { getTheme, isThemeMode, onThemeChange, setTheme } from "./paper/theme";
 import { setupPanel } from "./ui/panel";
 import { setupThemeSwitch, setupToolbar } from "./ui/toolbar";
-import { setupToolMenu } from "./ui/tool-menu";
+import { setupFootnoteTools } from "./ui/footnote-tools";
+import { addCategory, setupToolMenu } from "./ui/tool-menu";
 import "./ui/ui.css";
 
 renderIcons();
 const saved = readSavedPreferences();
 
-// Theme and style choices are always saved together; a theme switch goes to the other tabs at once
-// (this tab applies it a moment later, see toolbar.ts).
-const savePreferencesNow = () => savePreferences({ theme: getTheme(), ...styleMenu.preferences() });
+// Theme, style choices, docked panels and footnote rules are always saved together; a theme switch or a
+// docked panel goes to the other tabs at once (this tab applies a theme a moment later, see toolbar.ts).
+let footnoteTools: ReturnType<typeof setupFootnoteTools> | undefined;
+let docked = { ...saved.docked };
+// The saved footnote rules stay as they are until the editor's footnote tools are there.
+const otherPreferences = () => ({ ...styleMenu.preferences(), docked, ...(footnoteTools?.preferences() ?? { footnotes: saved.footnotes }) });
+/** The panel `name` was docked or closed here. */
+const saveDocked = (name: "tools" | "styles") => (dock: boolean) => {
+  docked = { ...docked, [name]: dock };
+  savePreferences({ theme: getTheme(), ...otherPreferences() }, true);
+};
+let dockTools: ((dock: boolean) => void) | undefined;
+const savePreferencesNow = () => savePreferences({ theme: getTheme(), ...otherPreferences() });
 
-setupThemeSwitch((theme) => savePreferences({ theme, ...styleMenu.preferences() }, true));
+setupThemeSwitch((theme) => savePreferences({ theme, ...otherPreferences() }, true));
 const styleMenu = setupStyleMenu(saved, savePreferencesNow);
 
 setupToolbar();
-setupPanel(byId("style-panel-toggle"), byId("style-panel"), styleMenu.refreshPreviews);
+const dockStyles = setupPanel(byId("style-panel-toggle"), byId("style-panel"), styleMenu.refreshPreviews, docked.styles, saveDocked("styles"));
 onThemeChange(() => styleMenu.refreshPreviews());
 // Without a saved choice the paper follows the VS Code theme.
 setTheme(isThemeMode(saved.theme) ? saved.theme : "system");
 
-// Theme and profile are global: another tab changed them -> follow.
+// All of it is global: another tab changed something -> follow.
 onPreferencesChanged((preferences) => {
   if (isThemeMode(preferences.theme)) setTheme(preferences.theme);
   styleMenu.apply(preferences);
+  footnoteTools?.apply(preferences);
+  docked = { ...preferences.docked };
+  dockStyles(docked.styles ?? false);
+  dockTools?.(docked.tools ?? false);
 });
 
 onHostMessage((message) => {
@@ -63,7 +78,8 @@ const editorElement = byId("editor");
 try {
   const editor = createEditor(editorElement, await createMarkdown());
   const refreshTools = setupToolMenu(byId("tool-panel-items"), editor, [...listActions, insertTableAction]);
-  setupPanel(byId("tool-panel-toggle"), byId("tool-panel"), refreshTools);
+  footnoteTools = setupFootnoteTools(addCategory(byId("tool-panel-items"), "Footnotes").body, editor, saved, savePreferencesNow);
+  dockTools = setupPanel(byId("tool-panel-toggle"), byId("tool-panel"), refreshTools, docked.tools, saveDocked("tools"));
   setupLinks(editorElement);
   setupLinkCompletion(editorElement, editor);
   setupLineHint(editorElement, byId("paper"));

@@ -16,7 +16,8 @@ type WebviewMessage =
   | { type: "preferences"; preferences: Preferences }
   | { type: "open-link"; href: string }
   | { type: "read-markdown"; id: number; href: string }
-  | { type: "list-files" };
+  | { type: "list-files" }
+  | { type: "page-settings"; settings: PageSettings };
 
 /** A file of `viewlive.customStylesheets`, sent to the webview as text. */
 type Stylesheet = { name: string; text: string };
@@ -27,7 +28,29 @@ type Preferences = {
   profile?: "basic" | "github" | "gitlab" | "vscode" | "custom";
   customCss?: string;
   customCssDraft?: string;
+  footnotes?: { links?: boolean; keywords?: boolean; words?: { word: string; text: string; on: boolean }[] };
+  docked?: { tools?: boolean; styles?: boolean };
 };
+
+/** Footnote switches of one document (workspaceState, per URI); unset: the global ones. */
+type PageSettings = { links?: boolean; keywords?: boolean };
+
+/** Only the two switches, each only when a boolean. */
+function sanitizeSwitches(value: unknown): PageSettings {
+  const input = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const settings: PageSettings = {};
+  if (typeof input.links === "boolean") {
+    settings.links = input.links;
+  }
+  if (typeof input.keywords === "boolean") {
+    settings.keywords = input.keywords;
+  }
+  return settings;
+}
+
+/** Keyword entries kept: at most this many, each text at most `maxKeywordText` long. */
+const maxKeywords = 500;
+const maxKeywordText = 2000;
 
 /** globalState key of the preferences. */
 const preferencesKey = "viewlive.preferences";
@@ -58,6 +81,32 @@ function sanitizePreferences(value: unknown): Preferences {
   }
   if (typeof input.customCssDraft === "string" && input.customCssDraft.length <= maxStoredCss) {
     preferences.customCssDraft = input.customCssDraft;
+  }
+  if (typeof input.footnotes === "object" && input.footnotes !== null) {
+    const footnotes = input.footnotes as Record<string, unknown>;
+    const words = Array.isArray(footnotes.words)
+      ? footnotes.words
+          .filter(
+            (entry): entry is { word: string; text: string; on: boolean } =>
+              typeof entry === "object" &&
+              entry !== null &&
+              typeof entry.word === "string" &&
+              typeof entry.text === "string" &&
+              typeof entry.on === "boolean" &&
+              entry.word.length <= maxKeywordText &&
+              entry.text.length <= maxKeywordText,
+          )
+          .slice(0, maxKeywords)
+          .map(({ word, text, on }) => ({ word, text, on }))
+      : undefined;
+    preferences.footnotes = { ...sanitizeSwitches(footnotes), ...(words ? { words } : {}) };
+  }
+  if (typeof input.docked === "object" && input.docked !== null) {
+    const docked = input.docked as Record<string, unknown>;
+    preferences.docked = {
+      ...(typeof docked.tools === "boolean" ? { tools: docked.tools } : {}),
+      ...(typeof docked.styles === "boolean" ? { styles: docked.styles } : {}),
+    };
   }
   return preferences;
 }
@@ -128,6 +177,7 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
           // The HTML carries the preferences from when it was built; another tab may have
           // changed them while this one was loading.
           void panel.webview.postMessage({ type: "preferences", preferences: this.getPreferences() });
+          void panel.webview.postMessage({ type: "page-settings", settings: this.getPageSettings(document) });
           void this.sendDocument(state);
           void this.sendStylesheets(state);
           return;
@@ -148,6 +198,10 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
         }
         if (message.type === "list-files") {
           void this.listFiles(state);
+          return;
+        }
+        if (message.type === "page-settings") {
+          void this.savePageSettings(state, message.settings);
           return;
         }
         if (message.type === "preferences") {
@@ -195,6 +249,16 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
       }
     });
     panel.onDidDispose(() => documentChanges.dispose(), null, this.context.subscriptions);
+    // Shown again (tab switched to): the page brings itself up to date with the footnote rules.
+    panel.onDidChangeViewState(
+      () => {
+        if (panel.visible && state.ready) {
+          void panel.webview.postMessage({ type: "shown" });
+        }
+      },
+      null,
+      this.context.subscriptions,
+    );
   }
 
   /** The saved preferences, sanitized. */
@@ -212,6 +276,24 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
         .filter((state) => state !== source && state.ready)
         .map((state) => state.panel.webview.postMessage({ type: "preferences", preferences })),
       this.context.globalState.update(preferencesKey, preferences),
+    ]);
+  }
+
+  /** The footnote switches stored for `document`. */
+  private getPageSettings(document: vscode.TextDocument): PageSettings {
+    return sanitizeSwitches(this.context.workspaceState.get(`viewlive.page:${document.uri.toString()}`));
+  }
+
+  /** Stores one document's footnote switches and passes them on to its other editors. */
+  private async savePageSettings(source: EditorState, value: unknown): Promise<void> {
+    const settings = sanitizeSwitches(value);
+    const uri = source.document.uri.toString();
+    await Promise.all([
+      ...[...this.editors]
+        .filter((state) => state !== source && state.ready && state.document.uri.toString() === uri)
+        .map((state) => state.panel.webview.postMessage({ type: "page-settings", settings })),
+      // Nothing set: the key goes away instead of keeping an empty entry per file ever opened.
+      this.context.workspaceState.update(`viewlive.page:${uri}`, Object.keys(settings).length ? settings : undefined),
     ]);
   }
 

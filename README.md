@@ -7,7 +7,9 @@ ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in 
 ## Features
 
 - Direct Markdown editor with live rendering and inline Markdown editing
-- Visually editable Markdown tables, with controls to add and remove rows and columns
+- Visually editable Markdown tables, with controls to add and remove rows and columns and to sort the rows by a column or the columns by a row
+- Theme, style, footnote rules and which panels are kept open are shared by all open ViewLive tabs
+- A Tools panel with folding categories: sort lists, insert tables, and automatic footnotes for links and for keywords you define, each switch for this page or all pages
 - A Basic style and selectable local GitHub-like, GitLab-like, and VS Code-like style profiles, plus light and dark themes (not affiliated with those products, see [Trademarks](#trademarks))
 - A style menu with a mini-paper preview of every profile and a Custom CSS section: your own CSS on top of the Basic style, kept across sessions
 - Separate UI styling in `webview/src/ui.css`, independent of the paper styles in `webview/src/style.css`
@@ -16,6 +18,8 @@ ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in 
 - Math formulas rendered with KaTeX
 - Mermaid diagrams rendered with crabmaid
 - Syntax colors in fenced code blocks
+
+Under **Tools → Footnotes**, **Links as footnotes** puts `[^link-1]` after each link and `[^link-1]: address` at the end of the page. **Keyword footnotes** does the same for the keywords in the list below it (newest first, each with its own switch): `GitHub[^github]` with `[^github]: your text`. Switching on adds the footnotes to the whole page and to everything typed or pasted afterwards; switching off removes the ones ViewLive made (Ctrl+Z brings them back). Footnotes you changed by hand stay. "for this page" keeps a switch on for the current file only (and switches it off for the others), "for all pages" for every file without its own setting; another page catches up when it is opened or its tab is shown again. The keyword list is the same everywhere.
 
 Use **Insert table** to add an empty table at the current selection (or at the end of the document). Edit cells directly, then use the `+` and `-` controls at the table edges to add or remove columns and rows. The table stays rendered while editing; changes are saved as Markdown.
 

@@ -11,6 +11,8 @@ export type EditorContext = {
   selection(): EditorSelection | null;
   /** Replaces source[start, end) and puts the caret at `caret` (default: after the text). */
   replace(start: number, end: number, text: string, caret?: number): void;
+  /** Calls `listener` after each change made here (typing, pasting, actions), not after undo or outside changes. */
+  onChange(listener: (previous: string) => void): void;
 };
 
 /** An entry of the tool menu (ui/tool-menu.ts). */
