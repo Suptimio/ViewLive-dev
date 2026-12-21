@@ -16,6 +16,8 @@ type Markdown = Awaited<ReturnType<typeof createMarkdown>>;
  * last marker "-" / "+" / "*" or "1." / "1)", spacing, task box.
  */
 const listItem = /^([ \t]*)((?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(?:([-+*])|(\d{1,9})([.)]))([ \t]+)(\[[ xX]\][ \t]+)?/;
+/** A list item; an empty one may have no space after its marker ("-", e.g. after trailing spaces were trimmed on save). */
+const itemOn = (line: string) => line.match(listItem) ?? `${line} `.match(listItem);
 
 /** Width of an indentation, a tab counting as four spaces. */
 const columns = (indentation = "") => indentation.replaceAll("\t", "    ").length;
@@ -57,7 +59,8 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const lines = source.slice(0, lineStart).split("\n").slice(0, -1);
     for (let index = lines.length - 1; index >= 0; index--) {
       const line = lines[index] ?? "";
-      const item = line.match(listItem);
+      // Not "-" right under text: that underlines a heading.
+      const item = line.match(listItem) ?? (lines[index - 1]?.trim() && !lines[index - 1]?.match(listItem) ? null : itemOn(line));
       // Text right under an item only interrupts the list (listExits in markdown.ts).
       if (!item && /^\S/.test(line) && !lines[index - 1]?.trim()) break;
       if (!item) continue;
@@ -65,7 +68,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
       let [, indent = ""] = item;
       const opened: typeof levels = [];
       // Every marker on the line opens a level ("- - b"); a task box is none.
-      for (const [marker] of line.slice(indent.length, item[0].length - (item[7]?.length ?? 0)).matchAll(/\S+[ \t]+/g)) {
+      for (const [marker] of (item.input ?? line).slice(indent.length, item[0].length - (item[7]?.length ?? 0)).matchAll(/\S+[ \t]+/g)) {
         const column = columns(indent);
         if (column < inner) opened.push({ indent, column, text: column + marker.length, number: parseInt(marker, 10) || 0 });
         indent += " ".repeat(marker.length);
@@ -789,7 +792,7 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const lineStart = currentSource.lastIndexOf("\n", offset - 1) + 1;
     const lineEndIndex = currentSource.indexOf("\n", offset);
     const lineEnd = lineEndIndex === -1 ? currentSource.length : lineEndIndex;
-    const item = currentSource.slice(lineStart, lineEnd).match(listItem);
+    const item = itemOn(currentSource.slice(lineStart, lineEnd));
     if (!item) return;
     event.preventDefault();
     const [, indent = "", markers = "", , number, delimiter] = item;
