@@ -1,8 +1,8 @@
 // The active render profile (Basic, GitHub-like, ...). It is set as `data-profile` on <html>,
-// which the profile stylesheets (profiles/*.css) match.
-export type RenderProfile = "basic" | "github" | "gitlab" | "vscode";
+// which the profile stylesheets (profiles/*.css) match. "custom" is Basic plus the user's own CSS.
+export type RenderProfile = "basic" | "github" | "gitlab" | "vscode" | "custom";
 
-const profiles: RenderProfile[] = ["basic", "github", "gitlab", "vscode"];
+const profiles: RenderProfile[] = ["basic", "github", "gitlab", "vscode", "custom"];
 
 let activeProfile: RenderProfile = "basic";
 

@@ -29,6 +29,10 @@ export function setupCodeTools(editor: HTMLElement, paper: HTMLElement): void {
   let block: HTMLElement | null = null;
   // Hidden when the pointer leaves the paper or the page scrolls (the position would be stale).
   const hide = () => (tools.hidden = true);
+  // While a fence line shows its source, the label would cover it (also right after a click on it).
+  const updateLabel = () => {
+    label.hidden = !label.textContent || block?.querySelector(":scope > [data-active]") !== null;
+  };
 
   paper.addEventListener("pointermove", (event) => {
     if (copy.contains(event.target as Node)) return;
@@ -42,10 +46,10 @@ export function setupCodeTools(editor: HTMLElement, paper: HTMLElement): void {
     tools.style.left = `${box.left}px`;
     tools.style.width = `${box.width}px`;
     label.textContent = codeLanguage(block);
-    // While a fence line shows its source, the label would cover it.
-    label.hidden = !label.textContent || block.querySelector(":scope > [data-active]") !== null;
+    updateLabel();
     tools.hidden = false;
   });
+  document.addEventListener("selectionchange", updateLabel);
   paper.addEventListener("pointerleave", hide);
   window.addEventListener("scroll", hide, true);
 

@@ -9,7 +9,7 @@ ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in 
 - Direct Markdown editor with live rendering and inline Markdown editing
 - Visually editable Markdown tables, with controls to add and remove rows and columns
 - A Basic style and selectable local GitHub-like, GitLab-like, and VS Code-like style profiles, plus light and dark themes (not affiliated with those products, see [Trademarks](#trademarks))
-- A style menu with an editable CSS example, CSS file import, and live mini-paper preview
+- A style menu with a mini-paper preview of every profile and a Custom CSS section: your own CSS on top of the Basic style, kept across sessions
 - Separate UI styling in `webview/src/ui.css`, independent of the paper styles in `webview/src/style.css`
 - Additional CSS files, reloaded while editing or saving CSS in VS Code
 - Images, animated GIFs, MP4 videos, tables, lists, and common Markdown syntax rendered in the document
@@ -116,7 +116,7 @@ Add stylesheet paths to the VS Code setting `viewlive.customStylesheets`. Paths 
 
 The Basic style in `webview/src/style.css` is the shared foundation. Profiles only add CSS overrides and can be selected in the editor; custom stylesheets are applied after the selected profile, without modifying the foundation. The built-in profile styles are local and do not fetch styles from those websites. Saving a CSS file or changing it in VS Code refreshes the rendered document.
 
-Use the Styles menu to edit the example CSS or import a `.css` file. Hover a CSS profile to see its larger mini-paper preview. Custom CSS is previewed there too and only affects the document after selecting **Apply to paper**. The applied CSS is stored with the editor state.
+The Styles menu shows every profile as a mini paper. Below them, the folded **Custom CSS** section holds your own style: the Basic style plus your CSS. Press **Apply** to show it; the section title is then highlighted. The editor starts with a template made from the current built-in CSS: every variable of the Basic style with its value, so unchanged it looks exactly like Basic. The ⓘ next to the title explains how to style Markdown elements and lists their names. **Reset** puts the template back into the editor. Choosing a profile shows that profile unchanged; your CSS stays stored, also across sessions, until you press Apply again.
 
 The shared layout can be customized through CSS variables. For example:
 

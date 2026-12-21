@@ -9,9 +9,10 @@ import type { ThemeMode } from "../paper/theme";
 export type Preferences = {
   theme?: ThemeMode;
   profile?: RenderProfile;
-  customCssActive?: boolean;
-  appliedCss?: string;
-  cssDraft?: string;
+  /** CSS of the custom profile, kept while another profile is shown. */
+  customCss?: string;
+  /** The CSS editor's text when it was changed but not applied. */
+  customCssDraft?: string;
 };
 
 /** The global preferences injected by the extension win over this panel's own state. */

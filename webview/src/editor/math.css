@@ -25,6 +25,13 @@
 	width: 100%;
 }
 
+/* A line break of its own in front of it: the caret behind the closing "$$" stays on that line
+   (where the formula only wraps to the next line, Chromium draws it at that line's start). */
+:host([data-active]) .source:has(+ .math-display)::after {
+	content: "\A";
+	white-space: pre;
+}
+
 /* The blank lines around it already make the gap: no extra KaTeX margin. */
 .math-display .katex-display {
 	margin: 0;

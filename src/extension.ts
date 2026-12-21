@@ -24,10 +24,9 @@ type Stylesheet = { name: string; text: string };
 /** Style choices shared by every ViewLive editor and kept across sessions. */
 type Preferences = {
   theme?: "system" | "light" | "dark";
-  profile?: "basic" | "github" | "gitlab" | "vscode";
-  customCssActive?: boolean;
-  appliedCss?: string;
-  cssDraft?: string;
+  profile?: "basic" | "github" | "gitlab" | "vscode" | "custom";
+  customCss?: string;
+  customCssDraft?: string;
 };
 
 /** globalState key of the preferences. */
@@ -49,18 +48,16 @@ function sanitizePreferences(value: unknown): Preferences {
     input.profile === "basic" ||
     input.profile === "github" ||
     input.profile === "gitlab" ||
-    input.profile === "vscode"
+    input.profile === "vscode" ||
+    input.profile === "custom"
   ) {
     preferences.profile = input.profile;
   }
-  if (typeof input.customCssActive === "boolean") {
-    preferences.customCssActive = input.customCssActive;
+  if (typeof input.customCss === "string" && input.customCss.length <= maxStoredCss) {
+    preferences.customCss = input.customCss;
   }
-  if (typeof input.appliedCss === "string" && input.appliedCss.length <= maxStoredCss) {
-    preferences.appliedCss = input.appliedCss;
-  }
-  if (typeof input.cssDraft === "string" && input.cssDraft.length <= maxStoredCss) {
-    preferences.cssDraft = input.cssDraft;
+  if (typeof input.customCssDraft === "string" && input.customCssDraft.length <= maxStoredCss) {
+    preferences.customCssDraft = input.customCssDraft;
   }
   return preferences;
 }

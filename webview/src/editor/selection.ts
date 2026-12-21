@@ -55,7 +55,7 @@ export function readSelection(editor: HTMLElement) {
 
 /**
  * Sets the selection to source offsets (after a re-render). An offset between two text nodes goes
- * to the start of the next one, unless that one starts a new line.
+ * to the start of the next one, unless that one starts a new line or the first one ends a formula.
  */
 export function restoreSelection(editor: HTMLElement, saved: { anchor: number; focus: number }) {
   // Source offset -> DOM position (text node and offset in it).
@@ -84,6 +84,9 @@ export function restoreSelection(editor: HTMLElement, saved: { anchor: number; f
         if (next?.textContent?.startsWith("\n") || next?.textContent?.startsWith("\r\n")) {
           return [node, length];
         }
+        // Behind its closing "$" the caret stays in the formula, which keeps showing its source.
+        const formula = node.parentElement?.closest('[data-syntax="math"]');
+        if (formula && next && !formula.contains(next)) return [node, length];
         return next ? [next, 0] : [node, length];
       }
       offset -= length;

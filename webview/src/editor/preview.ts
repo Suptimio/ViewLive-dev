@@ -57,11 +57,20 @@ const sortOrders = {
 /** A number cell: "42", "-3.5", "1,25", "99 %", "€ 12" (Markdown emphasis ignored). */
 const numberCell = /^[-+]?[€$]?\s*[-+]?\d+(?:[.,]\d+)?\s*[%€$]?$/;
 
-/** Puts the caret at the start of the preview's source, which then shows instead of the preview. */
+/**
+ * Puts the caret into the preview's source, which then shows instead of the preview: at the end
+ * of a formula ("$x$|"), at the start of everything else.
+ */
 function editSource(host: HTMLElement) {
   const editor = host.closest('[contenteditable="true"]');
   if (!(editor instanceof HTMLElement)) return;
   editor.focus();
+  // The text of the closing "$" / "$$".
+  const formulaEnd = host.dataset.preview === "math" ? host.lastChild?.lastChild : null;
+  if (formulaEnd instanceof Text) {
+    window.getSelection()?.setPosition(formulaEnd, formulaEnd.length);
+    return;
+  }
   // In a diagram the code, not the "```mermaid" line above it.
   const code = host.querySelector('[data-syntax="code_fence_content"]');
   window.getSelection()?.setPosition(code ?? host.firstChild ?? host, 0);

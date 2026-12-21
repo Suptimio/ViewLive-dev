@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Browser } from "puppeteer-core" with { "resolution-mode": "import" };
 import * as vscode from "vscode";
 
 /** A PDF page side may be at most 200 inches (14400 pt, 19200 CSS pixels). */
@@ -126,11 +127,15 @@ export async function printPdf(
   // A file, not page.setContent(): its images, fonts and links load like in a browser tab.
   const folder = await mkdtemp(path.join(os.tmpdir(), "viewlive-export-"));
   const file = path.join(folder, "export.html");
-  await writeFile(file, html, "utf8");
-  const { launch } = await import("puppeteer-core");
-  const browser = await launch({ executablePath, headless: true });
+  // Started inside the try: the folder is also removed when the browser does not start.
+  let browser: Browser | undefined;
   let pdf: Uint8Array;
   try {
+    await writeFile(file, html, "utf8");
+    const { launch } = await import("puppeteer-core");
+    // Edge restarts itself when it inherits a Windows compatibility layer (__COMPAT_LAYER), and the browser
+    // started here would be gone ("Failed to launch the browser process: Code: 0"). Others ignore the switch.
+    browser = await launch({ executablePath, headless: true, args: ["--edge-skip-compat-layer-relaunch"] });
     const page = await browser.newPage();
     // Print what the screen shows, not the browser's print adjustments.
     await page.emulateMediaType("screen");
@@ -160,7 +165,7 @@ export async function printPdf(
       pageRanges: "1",
     });
   } finally {
-    await browser.close();
+    await browser?.close();
     await rm(folder, { recursive: true, force: true });
   }
   // Only now: a running browser's files cannot be removed (Windows).

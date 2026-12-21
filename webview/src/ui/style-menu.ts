@@ -2,7 +2,7 @@
 import type { Stylesheet } from "../host/host";
 import type { Preferences } from "../host/preferences";
 import { isRenderProfile, setRenderProfile, type RenderProfile } from "../paper/profiles";
-import { basicCss, profileCss } from "../paper/presets";
+import { basicCss, customCssTemplate, profileCss, syntaxNames } from "../paper/presets";
 import { byId, query } from "./dom";
 import { keepPlace } from "./keep-place";
 
@@ -121,42 +121,41 @@ export type StyleMenu = {
 };
 
 /**
- * Wires the Styles panel. A profile button selects a built-in profile; "Apply to paper" uses the
- * CSS editor's text instead (until a profile is chosen or the preset restored).
- * `onChange` saves the preferences.
+ * Wires the Styles panel. A profile button selects that profile; "Apply" selects the custom one: Basic plus
+ * the CSS last applied from the CSS editor. `onChange` saves the preferences.
  */
 export function setupStyleMenu(initial: Preferences, onChange: () => void): StyleMenu {
   const profileButtons = document.querySelectorAll<HTMLButtonElement>(".profile-button");
   const panel = byId("style-panel");
+  const details = byId<HTMLDetailsElement>("custom-css");
   const cssEditor = byId<HTMLTextAreaElement>("custom-css-editor");
-  const cssFile = byId<HTMLInputElement>("custom-css-file");
-  const importButton = byId("import-css");
-  const loadExampleButton = byId("load-css-example");
+  const resetButton = byId("reset-custom-css");
   const applyButton = byId("apply-custom-css");
   const status = byId("custom-css-status");
 
   let activeProfile: RenderProfile = isRenderProfile(initial.profile) ? initial.profile : "basic";
-  let customCssActive = initial.customCssActive === true && typeof initial.appliedCss === "string";
-  /** CSS on the paper: the built-in one, or the applied custom CSS. */
-  let activePaperCss = customCssActive && typeof initial.appliedCss === "string" ? initial.appliedCss : basicCss;
-  /** Text of the CSS editor (not yet on the paper). */
-  let cssDraft = typeof initial.cssDraft === "string" ? initial.cssDraft : activePaperCss;
+  /** CSS of the custom profile, kept while another profile is shown: the template until other CSS is applied. */
+  let customCss = typeof initial.customCss === "string" ? initial.customCss : customCssTemplate;
+  /** Text of the CSS editor (not yet applied). */
+  let cssDraft = typeof initial.customCssDraft === "string" ? initial.customCssDraft : customCss;
   /** The miniature paper of every profile. */
   const previews = new Map<RenderProfile, HTMLIFrameElement>();
   let externalStylesheets: Stylesheet[] = [];
 
+  // The built-in CSS stays as it is; the custom profile's CSS and the custom stylesheets come after it.
   const paperStyles = document.createElement("style");
+  const customProfileStyles = document.createElement("style");
   const customStyles = document.createElement("style");
-  document.head.append(paperStyles, customStyles);
+  paperStyles.textContent = basicCss;
+  document.head.append(paperStyles, customProfileStyles, customStyles);
 
   /** The current choices, for saving. */
   function preferences(): StylePreferences {
-    // The built-in CSS is part of the bundle; only store CSS the user actually wrote.
+    // The template is part of the bundle; only store CSS the user actually wrote.
     return {
       profile: activeProfile,
-      customCssActive,
-      appliedCss: customCssActive ? activePaperCss : undefined,
-      cssDraft: cssDraft !== basicCss ? cssDraft : undefined,
+      customCss: customCss !== customCssTemplate ? customCss : undefined,
+      customCssDraft: cssDraft !== customCss ? cssDraft : undefined,
     };
   }
 
@@ -166,38 +165,38 @@ export function setupStyleMenu(initial: Preferences, onChange: () => void): Styl
     for (const [profile, frame] of previews) renderProfilePreview(frame, profile);
   }
 
-  /** Puts the paper CSS and, after it, the custom stylesheets into the page. */
+  /** Puts the custom profile's CSS (while it is shown) and the custom stylesheets into the page. */
   function applyStylesheets(): void {
-    paperStyles.textContent = activePaperCss;
+    customProfileStyles.textContent = activeProfile === "custom" ? customCss : "";
     customStyles.textContent = externalStylesheets
       .map((stylesheet) => `/* ${stylesheet.name.replaceAll("*/", "* /")} */\n${stylesheet.text}`)
       .join("\n");
   }
 
-  /** "Apply to paper", "Apply changes" or "Restore preset", depending on the state. */
-  function updateApplyButton(): void {
-    const hasUnappliedChanges = customCssActive && cssEditor.value !== activePaperCss;
-    applyButton.textContent = customCssActive
-      ? hasUnappliedChanges
-        ? "Apply changes"
-        : "Restore preset"
-      : "Apply to paper";
-    applyButton.setAttribute("aria-pressed", String(customCssActive));
-  }
-
-  /** Marks the active profile (none while custom CSS is applied). */
+  /** Marks the active profile (the custom one on the "Custom CSS" row). */
   function updateProfileButtons(): void {
     for (const button of profileButtons) {
-      button.setAttribute("aria-pressed", String(!customCssActive && button.dataset.profile === activeProfile));
+      button.setAttribute("aria-pressed", String(button.dataset.profile === activeProfile));
     }
-    updateApplyButton();
+    details.toggleAttribute("data-active", activeProfile === "custom");
+  }
+
+  /** Shows `profile` on the paper and saves the choice. */
+  function selectProfile(profile: RenderProfile): void {
+    // Profiles space the text differently.
+    keepPlace(() => {
+      setRenderProfile(profile);
+      activeProfile = profile;
+      applyStylesheets();
+    });
+    onChange();
+    updateProfileButtons();
   }
 
   /** The CSS editor's text changed: save it and show `message`. */
   function updateDraft(message: string): void {
     cssDraft = cssEditor.value;
     onChange();
-    updateApplyButton();
     status.textContent = message;
   }
 
@@ -215,65 +214,33 @@ export function setupStyleMenu(initial: Preferences, onChange: () => void): Styl
     query(".profile-preview", button).append(frame);
     previews.set(profile, frame);
     button.addEventListener("click", () => {
-      // Profiles space the text differently.
-      keepPlace(() => {
-        setRenderProfile(profile);
-        activeProfile = profile;
-        customCssActive = false;
-        activePaperCss = basicCss;
-        applyStylesheets();
-      });
-      onChange();
-      updateProfileButtons();
+      selectProfile(profile);
       status.textContent = "";
     });
   }
 
   cssEditor.addEventListener("input", () => updateDraft("Not applied yet"));
-  importButton.addEventListener("click", () => cssFile.click());
-  cssFile.addEventListener("change", () => {
-    const file = cssFile.files?.[0];
-    if (!file) return;
-    void file
-      .text()
-      .then((text) => {
-        cssEditor.value = text;
-        updateDraft(`Loaded ${file.name}, not applied yet`);
-      })
-      .catch((error: unknown) => {
-        console.error("Could not import CSS file.", error);
-        status.textContent = `Could not import CSS file: ${String(error)}`;
-      })
-      .finally(() => {
-        cssFile.value = "";
-      });
-  });
-  loadExampleButton.addEventListener("click", () => {
-    cssEditor.value = basicCss;
-    updateDraft("Basic CSS loaded, not applied yet");
+  resetButton.addEventListener("click", () => {
+    cssEditor.value = customCssTemplate;
+    updateDraft("Template loaded, not applied yet");
   });
   applyButton.addEventListener("click", () => {
     cssDraft = cssEditor.value;
-    if (customCssActive && cssDraft === activePaperCss) {
-      customCssActive = false;
-      activePaperCss = basicCss;
-      status.textContent = "Preset restored";
-    } else {
-      customCssActive = true;
-      activePaperCss = cssDraft;
-      status.textContent = activePaperCss.trim() ? "Applied" : "Empty CSS applied";
-    }
-    applyStylesheets();
-    onChange();
-    updateProfileButtons();
+    customCss = cssDraft;
+    selectProfile("custom");
+    status.textContent = "Applied";
   });
 
   // ----- initial state -----
 
   setRenderProfile(activeProfile);
   cssEditor.value = cssDraft;
-  // Folded away unless it is in use.
-  byId<HTMLDetailsElement>("custom-css").open = customCssActive;
+  byId("custom-css-info").title = [
+    "Basic plus the CSS here. Change a value or add any CSS, then press Apply; a profile above switches back.",
+    'Markdown elements carry data-syntax, e.g. [data-syntax="atx_heading"] { color: teal; }',
+    'A name ending in "_" starts several: [data-syntax^="list_marker_"]',
+    `Names: ${syntaxNames.join(", ")}`,
+  ].join("\n");
   applyStylesheets();
   updateProfileButtons();
 
@@ -289,11 +256,10 @@ export function setupStyleMenu(initial: Preferences, onChange: () => void): Styl
         activeProfile = next.profile;
         setRenderProfile(next.profile);
       }
-      customCssActive = next.customCssActive === true && typeof next.appliedCss === "string";
-      activePaperCss = customCssActive && typeof next.appliedCss === "string" ? next.appliedCss : basicCss;
+      customCss = typeof next.customCss === "string" ? next.customCss : customCssTemplate;
       // Don't overwrite CSS the user is typing in this tab right now.
       if (document.activeElement !== cssEditor) {
-        cssDraft = typeof next.cssDraft === "string" ? next.cssDraft : basicCss;
+        cssDraft = typeof next.customCssDraft === "string" ? next.customCssDraft : customCss;
         cssEditor.value = cssDraft;
       }
       applyStylesheets();

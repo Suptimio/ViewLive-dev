@@ -490,16 +490,29 @@ main {
   background: var(--ui-hover);
 }
 
-.custom-css summary svg {
+.custom-css summary > svg {
   color: var(--ui-muted);
   transition: transform 160ms var(--ui-ease);
+}
+
+/* Like a pressed profile: the custom style is on the paper. */
+.custom-css[data-active] summary {
+  color: var(--ui-accent);
+}
+
+.custom-css-info {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin-left: 4px;
+  color: var(--ui-muted);
+  cursor: help;
 }
 
 .custom-css[open] summary {
   margin-bottom: 8px;
 }
 
-.custom-css[open] summary svg {
+.custom-css[open] summary > svg {
   transform: rotate(180deg);
 }
 
@@ -530,7 +543,7 @@ main {
 }
 
 /* The first button's text starts at the panel's edge. */
-#import-css {
+#reset-custom-css {
   margin-left: -10px;
 }
 

@@ -608,6 +608,25 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     window.getSelection()?.setBaseAndExtent(text, position, text, position);
     syncActiveLine();
   });
+  // A code block's fence lines are hidden: a click on one puts the caret at the end of its line
+  // ("```js|"), not somewhere among its hidden characters. Not on a diagram (preview.ts opens it).
+  editor.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (event.button !== 0 || event.shiftKey || !(event.target instanceof Element) || event.target.matches("[data-preview]")) return;
+    const hit = document.caretRangeFromPoint(event.clientX, event.clientY);
+    const hidden = hit?.startContainer.parentElement?.closest('[data-syntax="marker"]:not([data-active])');
+    if (!hit || !hidden?.closest('[data-syntax="fenced_code_block"]') || !editor.contains(hidden)) return;
+    const offset = sourceOffset(editor, hit.startContainer, hit.startOffset);
+    const lineStart = currentSource.lastIndexOf("\n", offset - 1) + 1;
+    const lineBreak = currentSource.indexOf("\n", offset);
+    const lineEnd = lineBreak === -1 ? currentSource.length : lineBreak;
+    // A fence line ("```js", "> ```"), not the hidden "> " in front of a line of code.
+    if (!/^[ \t>]*(?:`{3,}|~{3,})/.test(currentSource.slice(lineStart, lineEnd))) return;
+
+    event.preventDefault();
+    editor.focus({ preventScroll: true });
+    restoreSelection(editor, { anchor: lineEnd, focus: lineEnd });
+    syncActiveLine();
+  });
   // Clicking a task checkbox toggles "[ ]" <-> "[x]" without moving the caret there.
   editor.addEventListener("mousedown", (event) => {
     if (event.button !== 0 || !(event.target instanceof Element)) return;
@@ -706,7 +725,33 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     editor.addEventListener(type, () => requestAnimationFrame(syncActiveLine));
   }
   editor.addEventListener("focus", syncActiveLine);
-  editor.addEventListener("blur", syncActiveLine);
+  // Not while a text field takes the focus (the custom CSS): the caret put back after the re-render would
+  // give the editor its focus again. "selectionchange" re-renders once the caret is in the field.
+  editor.addEventListener("blur", (event) => {
+    if (!(event.relatedTarget instanceof Element && event.relatedTarget.matches("textarea, input"))) syncActiveLine();
+  });
+  // A formula drawn under its source ("$$") has one more caret position on the line of the drawing,
+  // behind it: → at the formula's end and ↓ on its last line would stop there (the formula closes,
+  // the caret jumps to the right edge). They go on to the next line instead.
+  editor.addEventListener("keydown", (event) => {
+    if ((event.key !== "ArrowRight" && event.key !== "ArrowDown") || event.defaultPrevented || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    const selection = window.getSelection();
+    const node = selection?.focusNode;
+    const formula = (node instanceof Element ? node : node?.parentElement)?.closest('[data-syntax="math"][data-active]');
+    if (!node || !selection?.isCollapsed || !formula || formula.lastChild?.textContent !== "$$") return;
+    const caret = sourceOffset(editor, node, selection.focusOffset);
+    const end = sourceOffset(editor, formula, formula.childNodes.length);
+    const lastLine = currentSource.lastIndexOf("\n", end - 1) + 1;
+    if (currentSource[end] !== "\n" || (event.key === "ArrowRight" ? caret !== end : caret < lastLine)) return;
+
+    event.preventDefault();
+    const nextLineBreak = currentSource.indexOf("\n", end + 1);
+    const nextLineEnd = nextLineBreak === -1 ? currentSource.length : nextLineBreak;
+    // ↓ keeps the column as far as the next line reaches.
+    const target = Math.min(end + 1 + (event.key === "ArrowDown" ? caret - lastLine : 0), nextLineEnd);
+    restoreSelection(editor, { anchor: target, focus: target });
+    syncActiveLine();
+  });
   editor.addEventListener("keydown", (event) => {
     /*
     if (event.key === "Enter") {
