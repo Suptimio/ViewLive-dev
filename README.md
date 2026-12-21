@@ -2,7 +2,7 @@
 
 ---
 
-ViewLive opens `.md` and `.markdown` files directly as a live WYSIWYG editor in Visual Studio Code (VS Code). Markdown edits are written back to the file, so normal VS Code saving, undo, and file-change handling continue to work.
+ViewLive opens `.md` and `.markdown` files directly as a live editor in Visual Studio Code (VS Code). Markdown edits are written back to the file, so normal VS Code saving, undo, and file-change handling continue to work.
 
 ## Features
 
