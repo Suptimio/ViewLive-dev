@@ -208,8 +208,14 @@ export function patchPreview(
     // Input inside the preview (table cells) is not the editor's: it must not reach its handlers.
     for (const type of ["beforeinput", "input", "keydown", "paste", "compositionend", "drop"]) {
       root.addEventListener(type, (event) => {
-        // Undo and redo are VS Code's, as in the text: the browser's own can't follow the drawn cells.
-        if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) return;
+        // Shortcuts (save, undo, command palette ...) are VS Code's, as in the text. Not Ctrl+A: the
+        // editor would select the whole document.
+        if (
+          event instanceof KeyboardEvent &&
+          (event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key)) &&
+          event.key.toLowerCase() !== "a"
+        )
+          return;
         if (event.target instanceof Node && root.contains(event.target)) event.stopPropagation();
       });
     }

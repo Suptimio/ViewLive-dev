@@ -202,15 +202,21 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     if (pendingEdit) pendingEdit.text = text;
     else pendingEdit = { type: "edit", previousText, text };
     window.clearTimeout(pendingSend);
-    pendingSend = window.setTimeout(() => {
-      pendingSend = undefined;
-      if (pendingEdit) {
-        outgoingTexts.push(pendingEdit.text);
-        postToHost(pendingEdit);
-      }
-      pendingEdit = undefined;
-    }, delays.editSend);
+    pendingSend = window.setTimeout(flushEdit, delays.editSend);
   }
+  function flushEdit(): void {
+    window.clearTimeout(pendingSend);
+    pendingSend = undefined;
+    if (pendingEdit) {
+      outgoingTexts.push(pendingEdit.text);
+      postToHost(pendingEdit);
+    }
+    pendingEdit = undefined;
+  }
+  // Ctrl or Cmd may start a Ctrl+S: the last letters go out now, so they are in the saved file.
+  window.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey) flushEdit();
+  }, true);
 
   /** A change made here: render it and send it to the host. */
   /** Told about every local change (EditorContext.onChange). */
@@ -249,7 +255,9 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
     const selection = readSelection(editor);
     if (!selection) return;
     const start = Math.min(selection.anchor, selection.focus);
-    const end = Math.max(selection.anchor, selection.focus);
+    let end = Math.max(selection.anchor, selection.focus);
+    // Chromium leaves spaces at the end of the document out of Ctrl+A.
+    if (start < end && !currentSource.slice(0, start).trim() && /^\s*[ \t]$/.test(currentSource.slice(end))) end = currentSource.length;
     replaceText(start, end, text);
   }
 
@@ -490,6 +498,13 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
         event.preventDefault();
         return;
       }
+      const caret = readSelection(editor);
+      // A selection is deleted as it is: the browser's range leaves out spaces at its end.
+      if (caret && caret.anchor !== caret.focus) {
+        event.preventDefault();
+        insertText("");
+        return;
+      }
       const range = event.getTargetRanges()[0];
       if (range) {
         event.preventDefault();
@@ -502,6 +517,18 @@ export function createEditor(editor: HTMLElement, markdown: Markdown): EditorCon
           start === sourceOffset(editor, range.endContainer, range.endOffset)
         ) {
           replaceText(start - 1, start, "");
+          return;
+        }
+        // Behind spaces alone on their line the browser skips them and reports the last visible
+        // character further up: what is deleted ends at the caret instead.
+        if (
+          event.inputType.endsWith("Backward") &&
+          caret &&
+          sourceOffset(editor, range.endContainer, range.endOffset) < caret.focus &&
+          /(^|\n)[ \t]+$/.test(currentSource.slice(0, caret.focus))
+        ) {
+          const lineStart = currentSource.lastIndexOf("\n", caret.focus - 1) + 1;
+          replaceText(event.inputType === "deleteContentBackward" ? caret.focus - 1 : lineStart, caret.focus, "");
           return;
         }
         window

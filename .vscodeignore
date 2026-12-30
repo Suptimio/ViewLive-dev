@@ -4,6 +4,16 @@ out/**
 node_modules/**
 src/**
 .gitignore
+.npmrc
+pnpm-lock.yaml
+pnpm-workspace.yaml
+CLAUDE.md
+todo.md
+delayfix.md
+listfix.md
+samples/**
+templates/**
+images/editor.png
 .yarnrc
 esbuild.js
 vsc-extension-quickstart.md

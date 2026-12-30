@@ -244,7 +244,9 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
     // Every change (own edits, undo, another editor, the file changed on disk) goes to the
     // webview; it recognizes the echoes of its own edits and skips them.
     const documentChanges = vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document.uri.toString() === document.uri.toString()) {
+      // Saving fires this event too, without changes: sending the text then would overwrite what was
+      // typed since the last edit message.
+      if (event.contentChanges.length && event.document.uri.toString() === document.uri.toString()) {
         void this.sendDocument(state);
       }
     });
@@ -496,7 +498,8 @@ class MarkdownEditorProvider implements vscode.CustomTextEditorProvider {
       .replaceAll(" ", "\\u2029");
     const preferencesScript = `<script type="application/json" id="viewlive-preferences">${preferences}</script>`;
     return html
-      .replace("<head>", `<head>\n<base href="${baseUri}">\n${csp}\n${preferencesScript}`)
+      // A function: in a replacement string, "$'" or "$&" in the saved CSS would be expanded.
+      .replace("<head>", () => `<head>\n<base href="${baseUri}">\n${csp}\n${preferencesScript}`)
       .replace(/<script\b(?![^>]*\bnonce=)([^>]*)>/g, `<script nonce="${nonce}"$1>`);
   }
 }

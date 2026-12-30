@@ -1,9 +1,26 @@
 {
   "name": "viewlive",
   "displayName": "ViewLive",
+  "publisher": "suptimio",
   "license": "Zlib",
   "description": "Live Markdown render and editor for Visual Studio Code",
-  "version": "0.0.1",
+  "version": "0.1.0",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Suptimio/ViewLive.git"
+  },
+  "homepage": "https://github.com/Suptimio/ViewLive#readme",
+  "bugs": {
+    "url": "https://github.com/Suptimio/ViewLive/issues"
+  },
+  "keywords": [
+    "markdown",
+    "live preview",
+    "mermaid",
+    "katex",
+    "pdf"
+  ],
   "engines": {
     "vscode": "^1.145.0"
   },

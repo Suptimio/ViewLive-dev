@@ -48,6 +48,52 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+### Parts of the web-tree-sitter runtime
+
+Its WebAssembly module and loader also contain code from Emscripten and musl, both
+under the MIT License (terms above):
+
+- [Emscripten](https://github.com/emscripten-core/emscripten): Copyright (c) 2010-2014 Emscripten authors.
+- [musl](https://musl.libc.org): Copyright (c) 2005-2020 Rich Felker, et al.
+
+and parts of [ICU](https://github.com/unicode-org/icu):
+
+```text
+COPYRIGHT AND PERMISSION NOTICE (ICU 58 and later)
+
+Copyright © 1991-2019 Unicode, Inc. All rights reserved.
+Distributed under the Terms of Use in https://www.unicode.org/copyright.html.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Unicode data files and any associated documentation
+(the "Data Files") or Unicode software and any associated documentation
+(the "Software") to deal in the Data Files or Software
+without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, and/or sell copies of
+the Data Files or Software, and to permit persons to whom the Data Files
+or Software are furnished to do so, provided that either
+(a) this copyright and permission notice appear with all copies
+of the Data Files or Software, or
+(b) this copyright and permission notice appear in associated
+Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT OF THIRD PARTY RIGHTS.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS
+NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL
+DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE,
+DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder
+shall not be used in advertising or otherwise to promote the sale,
+use or other dealings in these Data Files or Software without prior
+written authorization of the copyright holder.
+```
+
 ## Other bundled production dependencies
 
 The following packages are included directly or transitively in the production
@@ -100,7 +146,7 @@ Versions are from `pnpm-lock.yaml`.
 | `get-east-asian-width` | 1.7.0 | MIT | [sindresorhus/get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) |
 | `mitt` | 3.0.1 | MIT | [developit/mitt](https://github.com/developit/mitt) |
 | `modern-tar` | 0.8.7 | MIT | [ayuhito/modern-tar](https://github.com/ayuhito/modern-tar) |
-| `string-width` | 8.3.0 | MIT | [sindresorhus/string-width](https://github.com/sindresorhus/string-width) |
+| `string-width` | 7.2.0, 8.3.0 | MIT | [sindresorhus/string-width](https://github.com/sindresorhus/string-width) |
 | `strip-ansi` | 7.2.0 | MIT | [chalk/strip-ansi](https://github.com/chalk/strip-ansi) |
 | `wrap-ansi` | 9.0.2 | MIT | [chalk/wrap-ansi](https://github.com/chalk/wrap-ansi) |
 | `ws` | 8.23.1 | MIT | [websockets/ws](https://github.com/websockets/ws) |
@@ -119,7 +165,8 @@ Copyright notices for the MIT-licensed packages above:
 - `escalade`: Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com).
 - `mitt`: Copyright (c) 2021 Jason Miller.
 - `modern-tar`: Copyright (c) 2025 Ayuhito.
-- `ws`: Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>.
+- `katex`: Copyright (c) 2013-2020 Khan Academy and other contributors; its fonts: Copyright (c) 2018 Khan Academy.
+- `ws`: Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors; Copyright (c) 2016 Luigi Pinca and contributors.
 - `yargs`: Copyright 2010 James Halliday (mail@substack.net); Modified work Copyright 2014 Contributors (ben@npmjs.com).
 - `@codemirror/lang-sql`, `@codemirror/language`, `@codemirror/legacy-modes`, `@codemirror/state`, `@codemirror/streamparser`, `@codemirror/view`: Copyright (C) 2018-2021 by Marijn Haverbeke and others.
 - `@lezer/common`, `@lezer/css`, `@lezer/highlight`, `@lezer/html`, `@lezer/javascript`, `@lezer/lr`, `@lezer/rust`, `@lezer/xml`, `style-mod`: Copyright (C) 2018 by Marijn Haverbeke and others.
